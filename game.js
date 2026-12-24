@@ -6,8 +6,26 @@
 const T = {
   shift: 300, capacity: 12, loadTime: 0.65, dumpTime: 1.8, reach: 74, stopSpeed: 26,
   maxSpeed: 205, turboSpeed: 340, reverse: 95, accel: 135, turboAccel: 330, brake: 300, drag: 0.35,
-  steerMax: 0.62, wheelbase: 52, turboUnlock: 70, rainAt: 50, treeAt: 72, kidFirst: 28, kidEvery: 34,
+  steerMax: 0.62, wheelbase: 52, turboUnlock: 70, kidFirst: 28,
 };
+
+// ---------- The week ----------
+// rain/trees are seconds into the shift; spots 'base' is the original Tuesday route.
+const DAYS = [
+  { name: 'Monday', cans: 16, time: 255, kid: 45, cars: 4, noShops: true, forecast: 'Clear and dry', note: 'A short route to warm you up.', hello: 'Short route today. Follow the white arrow, stop next to each can.' },
+  { name: 'Tuesday', cans: 22, time: 300, rain: 50, trees: [72], kid: 34, cars: 5, base: true, forecast: 'Storms rolling in', note: 'Full route, wet brakes, and the big trees are old.', hello: "Full route today, and the sky looks ugly. Get ahead of it." },
+  { name: 'Wednesday', cans: 22, time: 310, wind: true, kid: 34, cars: 5, forecast: 'High wind', note: "The cans won't stay where people put them.", hello: "Windy one. If a can rolls off, chase it down." },
+  { name: 'Thursday', cans: 22, time: 330, snow: true, kid: 38, cars: 4, forecast: 'Snow and ice', note: 'Cans are buried and the streets are slick. Watch the map.', hello: "Snowed all night. Brake early, and check the map, you won't see cans till you're close." },
+  { name: 'Friday', cans: 28, time: 375, rain: 25, trees: [55, 170], wind: true, kid: 26, cars: 5, forecast: 'All of it', note: 'Double pickup, rain, wind, and trees coming down. Good luck.', hello: "Double pickup, and it's all coming down out there. Finish this and you're a legend." },
+];
+const SHOP = [
+  { id: 'hopper', name: 'Bigger hopper', what: 'Holds 3 more cans', cost: [160, 260] },
+  { id: 'lifter', name: 'Faster lifter', what: 'Loads cans 30% quicker', cost: [120, 200] },
+  { id: 'brakes', name: 'Better brakes', what: 'Stops 25% harder', cost: [120, 200] },
+  { id: 'tires', name: 'All-weather tires', what: 'More grip in rain and snow', cost: [140, 220] },
+  { id: 'bumper', name: 'Rubber bumper', what: 'Cuts repair bills by 40%', cost: [100, 180] },
+  { id: 'tank', name: 'Turbo tank', what: 'Turbo burns longer', cost: [150, 250] },
+];
 
 // ---------- Helpers ----------
 const $ = id => document.getElementById(id);
@@ -20,11 +38,20 @@ const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
+const freshWeek = () => ({ n: 1, day: 0, bank: 0, up: {}, log: [] });
+let week = freshWeek(), weekBefore = '';
+try { const w = JSON.parse(store.get('gm-week')); if (w && Array.isArray(w.log) && w.up && w.day >= 0 && w.day <= DAYS.length) week = w; } catch { /* start fresh */ }
+const saveWeek = () => store.set('gm-week', JSON.stringify(week));
+const today = () => DAYS[Math.min(week.day, DAYS.length - 1)];
+const lvl = id => week.up[id] || 0;
+let rigFound = store.get('gm-rig') === '1', paint = rigFound && store.get('gm-paint') === 'gold' ? 'gold' : 'green';
+
 // ---------- Town ----------
 const W = 2600, H = 2150, HALF = 70, ALLEY = 37;
 const SX = [100, 900, 1700, 2500], SY = [100, 750, 1400, 2050];
 const VN = ['1st Ave', '2nd Ave', '3rd Ave', '4th Ave'], HN = ['Maple St', 'Oak St', 'Elm St', 'Birch St'];
 const KIND = [['alley', 'houses', 'alley'], ['yard', 'park', 'shops'], ['houses', 'alley', 'alley']];
+const RIG = { x: 684, y: 1240 };
 const YARD = { x: 380, y: 1010, w: 170, h: 130 };
 const CROSS = [ // where Mrs. Kowalski crosses: v = crossing a vertical street
   { v: 1, x: 900, y: 930 }, { v: 0, x: 1240, y: 750 }, { v: 1, x: 1700, y: 960 }, { v: 0, x: 1350, y: 1400 }, { v: 1, x: 900, y: 1680 }];
@@ -81,7 +108,7 @@ for (const b of blocks) {
     box(x0 + 70, y0 + 45, 330, 95, 46, { flat: '#77807a', wall: '#b9c0b2', shop: true });
     box(x0 + 440, y0 + 50, 130, 70, 36, { roof: '#14513a', wall: '#e8e0cc', gable: 'x' });
     for (const [px, py] of [[90, 400], [170, 425], [260, 395], [350, 430]]) decor.push({ t: 'pile', x: x0 + px, y: y0 + py, r: 40 });
-    box(x0 + 470, y1 - 105, 88, 34, 24, { flat: '#d6d3c8', wall: '#2f7d4f', what: 'truck' });
+    solids.push({ x: RIG.x - 45, y: RIG.y - 17, w: 90, h: 34, what: 'old rig' });
   } else {
     decor.push({ t: 'pond', x: (x0 + x1) / 2 + 40, y: yc + 10, rx: 120, ry: 70 });
     solids.push({ x: (x0 + x1) / 2 - 40, y: yc - 40, w: 160, h: 100, what: 'pond' });
@@ -103,12 +130,23 @@ curbCans(blk(0, 2), [[180, -1], [450, -1], [320, 1]]);
 alleyCans(blk(1, 2), [[140, 1], [360, -1], [540, 1]]);
 alleyCans(blk(2, 2), [[170, -1], [470, 1]]); curbCans(blk(2, 2), [[330, 1]]);
 
+const BASE = canSpots.length; // more stops for the other days
+curbCans(blk(0, 0), [[200, -1], [420, 1]]); curbCans(blk(2, 0), [[250, 1]]); curbCans(blk(1, 1), [[480, -1]]); curbCans(blk(0, 1), [[250, 1]]);
+curbCans(blk(0, 2), [[500, 1]]); curbCans(blk(1, 2), [[150, -1], [420, 1]]); curbCans(blk(2, 2), [[450, -1]]); curbCans(blk(2, 1), [[330, -1]]);
+function spotsFor(day) {
+  const ids = canSpots.map((_, i) => i); if (day.base && week.n === 1) return ids.slice(0, BASE);
+  const inShops = c => c.alley && c.x > 1770 && Math.abs(c.y - 1075) < 60;
+  let q = 101 + DAYS.indexOf(day) * 977 + week.n * 31; const rr = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 9; k++) rr();
+  const pool = ids.filter(i => !(day.noShops && inShops(canSpots[i]))); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rr() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return pool.slice(0, day.cans + Math.min(3, week.n - 1) * 2);
+}
+
 // Cars left in awkward places in the alleys, then along the curbs.
 for (const [b, dx, s] of [[blk(0, 0), 455, 1], [blk(2, 0), 330, -1], [blk(1, 2), 250, 1], [blk(2, 2), 320, -1]])
   parked.push({ x: b.x0 + dx, y: b.yc + s * 23, a: 0, w: 50, h: 22, c: CARS[Math.floor(rnd() * 7)] });
 for (const b of blocks) {
   const curb = (x, y, vert) => {
-    if (rnd() > .42) return;
+    if (rnd() > .52) return;
     if (canSpots.some(c => dist(c.x, c.y, x, y) < 92)) return;
     if (CROSS.some(c => dist(c.x, c.y, x, y) < 125)) return;
     if (vert && (b.hasAlley || b.kind === 'yard') && Math.abs(y - b.yc) < 140) return;
@@ -138,16 +176,21 @@ function onLawn(x, y) {
 // ---------- Ground painting ----------
 const GS = 1.5, ground = document.createElement('canvas');
 let gx;
+let snowy = false;
 function paintGround() {
   ground.width = W * GS; ground.height = H * GS;
   gx = ground.getContext('2d'); gx.setTransform(GS, 0, 0, GS, 0, 0);
   const g = gx, R = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-  R('#b9b4a8', 0, 0, W, H);
+  R(snowy ? '#e3e9ee' : '#b9b4a8', 0, 0, W, H);
   g.fillStyle = '#4a4d50';
   for (const x of SX) g.fillRect(x - HALF, 30, HALF * 2, H - 60);
   for (const y of SY) g.fillRect(30, y - HALF, W - 60, HALF * 2);
   for (let k = 0; k < 9000; k++) { const x = Math.random() * W, y = Math.random() * H; R(k % 2 ? '#ffffff0b' : '#0000000f', x, y, 3 + Math.random() * 8, 2 + Math.random() * 3); }
   for (let k = 0; k < 40; k++) { const v = k % 2, s = Math.floor(Math.random() * 4); g.fillStyle = '#3e4144'; const a = Math.random(); if (v) g.fillRect(SX[s] - 40 + Math.random() * 40, a * 2000 + 60, 34, 60); else g.fillRect(a * 2400 + 60, SY[s] - 40 + Math.random() * 40, 60, 34); }
+  if (snowy) { // packed snow with wheel tracks worn through it
+    g.fillStyle = '#dfe7eda8'; for (const x of SX) g.fillRect(x - HALF, 30, HALF * 2, H - 60); for (const y of SY) g.fillRect(30, y - HALF, W - 60, HALF * 2);
+    g.fillStyle = '#4a4d5058'; for (const o of [-34, -12, 10, 32]) { for (const x of SX) g.fillRect(x + o, 30, 7, H - 60); for (const y of SY) g.fillRect(30, y + o, W - 60, 7); }
+  }
   // lane paint
   g.fillStyle = '#d8b13c';
   for (let n = 0; n < 3; n++) for (const s of SX) for (let y = SY[n] + 100; y < SY[n + 1] - 100; y += 44) g.fillRect(s - 1.5, y, 3, 24);
@@ -166,7 +209,7 @@ function paintGround() {
   }
   for (const b of blocks) {
     const { x0, x1, y0, y1, yc } = b, w = x1 - x0, h = y1 - y0;
-    R('#8f8b82', x0 - 2, y0 - 2, w + 4, h + 4); R('#c4bfb3', x0, y0, w, h);
+    R('#8f8b82', x0 - 2, y0 - 2, w + 4, h + 4); R(snowy ? '#eef2f5' : '#c4bfb3', x0, y0, w, h);
     g.strokeStyle = '#0000001c'; g.lineWidth = 1; g.beginPath();
     for (let x = x0; x < x1; x += 22) { g.moveTo(x, y0); g.lineTo(x, y0 + 18); g.moveTo(x, y1); g.lineTo(x, y1 - 18); }
     for (let y = y0; y < y1; y += 22) { g.moveTo(x0, y); g.lineTo(x0 + 18, y); g.moveTo(x1, y); g.lineTo(x1 - 18, y); }
@@ -182,12 +225,12 @@ function paintGround() {
       g.fillStyle = '#f0c040'; g.font = '700 29px "Avenir Next Condensed","Arial Narrow",sans-serif'; g.fillText('DUMP HERE', z.x + z.w / 2, z.y + z.h / 2 + 2);
     } else if (b.kind === 'shops') R('#8f8a80', x0 + 18, y0 + 18, w - 36, h - 36);
     else {
-      R(b.kind === 'park' ? '#6f9d55' : '#7ba65c', x0 + 18, y0 + 18, w - 36, h - 36);
-      for (let k = 0; k < 420; k++) R(k % 2 ? '#ffffff12' : '#1c4a1c1c', x0 + 22 + Math.random() * (w - 52), y0 + 22 + Math.random() * (h - 50), 3 + Math.random() * 9, 3);
+      R(snowy ? '#f3f6f8' : b.kind === 'park' ? '#6f9d55' : '#7ba65c', x0 + 18, y0 + 18, w - 36, h - 36);
+      for (let k = 0; k < 420; k++) R(k % 2 ? '#ffffff12' : snowy ? '#8fa6b51c' : '#1c4a1c1c', x0 + 22 + Math.random() * (w - 52), y0 + 22 + Math.random() * (h - 50), 3 + Math.random() * 9, 3);
     }
     if (b.kind === 'park') { g.strokeStyle = '#d5c49c'; g.lineWidth = 15; g.beginPath(); g.moveTo(x0 + 10, y0 + 90); g.bezierCurveTo(x0 + 260, y0 + 60, x0 + 120, y1 - 60, x1 - 10, y1 - 70); g.moveTo(x1 - 10, y0 + 80); g.lineTo(x0 + 150, y0 + 95); g.stroke(); }
     if (b.hasAlley) {
-      R('#77756f', x0, yc - ALLEY, w - (b.kind === 'shops' ? 30 : 0), ALLEY * 2);
+      R(snowy ? '#c3ccd2' : '#77756f', x0, yc - ALLEY, w - (b.kind === 'shops' ? 30 : 0), ALLEY * 2);
       for (let k = 0; k < 90; k++) R(k % 3 ? '#0000000f' : '#ffffff12', x0 + Math.random() * (w - 40), yc - 35 + Math.random() * 62, 8 + Math.random() * 20, 5);
     }
   }
@@ -231,6 +274,8 @@ const S = {
   thunder() { burst(160, 2.2, 1); }, crack() { burst(1500, .25, .7); setTimeout(() => burst(300, .9, .9), 350); },
   horn() { for (const f of [185, 233, 277]) tone(f, .45, 'sawtooth', .1); },
   beep() { tone(1150, .3, 'square', .05); },
+  gust() { burst(500, 2.4, .5, 'bandpass'); }, 
+  tune() { [[0, 392], [.2, 294], [.32, 294], [.44, 330], [.64, 294], [1.04, 370], [1.24, 392]].forEach(([t, f]) => setTimeout(() => { for (const m of [1, 1.26]) tone(f * m, .16, 'sawtooth', .1); }, t * 1000)); },
   radio() { burst(2400, .09, .12, 'bandpass'); },
   turbo() { for (const [i, f] of [392, 523, 659, 784].entries()) setTimeout(() => tone(f, .14, 'square', .08), i * 90); },
 };
@@ -249,13 +294,16 @@ const cam = { x: 640, y: 1000, s: 1, shake: 0 };
 function newGame() {
   solids.length = solids.filter(s => s.what !== 'fallen tree').length; // the fallen tree is always last
   for (const p of parked) p.dent = 0;
+  const day = today();
   G = {
-    t: 0, left: T.shift, x: 640, y: 1075, a: 0, vx: 0, vy: 0, f: 0, steer: 0, throttle: 0,
+    day, shift: day.time + Math.min(3, week.n - 1) * 14, cap: 12 + 3 * lvl('hopper'), loadTime: T.loadTime * .7 ** lvl('lifter'), brake: T.brake * 1.25 ** lvl('brakes'), dry: 1 - .32 * lvl('tires'), bump: .6 ** lvl('bumper'), burn: 3.2 + 1.9 * lvl('tank'),
+    snow: day.snow ? 1 : 0, gust: 0, gustAt: 9, gustDir: 1, rigHonks: 0, rigGlow: 0,
+    t: 0, left: day.time + Math.min(3, week.n - 1) * 14, x: 640, y: 1075, a: 0, vx: 0, vy: 0, f: 0, steer: 0, throttle: 0,
     load: 0, dumped: 0, picked: 0, dumping: 0, boss: 45, turbo: false, tank: 0, boosting: false,
     damage: 0, tips: 0, complaints: 0, rain: 0, flash: 0, lawn: 0, lawnCool: 0, hitCool: 0, pedCool: 0, hornCool: 0, beep: 0, working: false,
-    cans: canSpots.map((c, i) => ({ ...c, state: 0, p: 0, a: 0, raccoon: i === 10, dx: 0, dy: 0 })),
-    people: [], bubbles: [], bits: [], tree: null, robeAt: [4, 12, 18], kidAt: T.kidFirst, lady: null,
-    cars: [[1, 0], [2, 0], [0, 2], [1, 2], [1, 1]].map(([i, j], k) => ({ b: blk(i, j), s: k * 517 + 200, x: 0, y: 0, a: null, v: 0, c: CARS[(k * 3 + 1) % 7], stuck: 0 })),
+    cans: spotsFor(day).map(i => canSpots[i]).map((c, i) => ({ ...c, state: 0, p: 0, a: 0, raccoon: i === 10, dx: 0, dy: 0 })),
+    people: [], bubbles: [], bits: [], trees: [], robeAt: [4, 12, 18], kidAt: T.kidFirst, lady: null,
+    cars: [[1, 0], [2, 0], [0, 2], [1, 2], [1, 1]].slice(0, day.cars).map(([i, j], k) => ({ b: blk(i, j), s: k * 517 + 200, x: 0, y: 0, a: null, v: 0, c: CARS[(k * 3 + 1) % 7], stuck: 0 })),
     said: {}, navT: 0, route: null,
   };
   G.lady = { type: 'lady', spot: 0, dir: 1, state: 'wait', x: 0, y: 0, wait: 0, stop: 0, phase: 0 }; placeLady();
@@ -285,7 +333,7 @@ function bump(ox, oy, nx, ny, pen) {
 }
 function crash(v, what, car, x, y) {
   if (v < 38 || G.hitCool > 0) return;
-  G.hitCool = .8; const cost = Math.max(5, Math.round(v * (what === 'car' ? .22 : .12) / 5) * 5);
+  G.hitCool = .8; const cost = Math.max(5, Math.round(v * (what === 'car' ? .22 : .12) * G.bump / 5) * 5);
   G.damage += cost; cam.shake = Math.min(12, v / 14); S.hit(v);
   bubble(G.x, G.y - 40, '-$' + cost, { bad: 1, t: 1.4 });
   for (let k = 0; k < 8; k++) G.bits.push({ x, y, vx: Math.random() * 160 - 80, vy: Math.random() * 160 - 80, t: .6, c: pick(['#ddd', '#999', '#e0a321']) });
@@ -296,25 +344,25 @@ function crash(v, what, car, x, y) {
 
 // ---------- Simulation ----------
 function step(dt) {
-  const g = G; g.t += dt; g.left = Math.max(0, T.shift - g.t);
+  const g = G; g.t += dt; g.left = Math.max(0, g.shift - g.t);
   for (const k of ['hitCool', 'pedCool', 'hornCool', 'lawnCool', 'flash']) g[k] = Math.max(0, g[k] - dt);
 
   // --- truck ---
-  const c0 = Math.cos(g.a), s0 = Math.sin(g.a), full = g.load / T.capacity;
+  const c0 = Math.cos(g.a), s0 = Math.sin(g.a), full = g.load / G.cap;
   let f = g.vx * c0 + g.vy * s0, l = -g.vx * s0 + g.vy * c0;
-  const wet = 1 - g.rain * .45, lawn = onLawn(g.x, g.y);
+  const slick = Math.max(g.rain * .45, g.snow * .58) * g.dry, wet = 1 - slick, lawn = onLawn(g.x, g.y);
   g.boosting = !!(key.turbo && g.turbo && g.tank > 0 && key.up && !lawn);
-  if (g.boosting) g.tank = Math.max(0, g.tank - dt / 3.2);
+  if (g.boosting) g.tank = Math.max(0, g.tank - dt / g.burn);
   const top = lawn ? 75 : g.boosting ? T.turboSpeed : T.maxSpeed * (1 - full * .12);
   g.throttle = 0; g.braking = false;
-  if (key.up) { if (f < -5) { f = Math.min(0, f + T.brake * wet * dt); g.braking = true; } else if (f < top) { f = Math.min(top, f + (g.boosting ? T.turboAccel : T.accel * (1 - full * .3)) * dt); g.throttle = 1; } }
-  else if (key.down) { if (f > 5) { f = Math.max(0, f - T.brake * wet * (1 - full * .25) * dt); g.braking = true; } else { f = Math.max(-T.reverse, f - 95 * dt); g.throttle = 1; } }
+  if (key.up) { if (f < -5) { f = Math.min(0, f + g.brake * wet * dt); g.braking = true; } else if (f < top) { f = Math.min(top, f + (g.boosting ? T.turboAccel : T.accel * (1 - full * .3)) * dt); g.throttle = 1; } }
+  else if (key.down) { if (f > 5) { f = Math.max(0, f - g.brake * wet * (1 - full * .25) * dt); g.braking = true; } else { f = Math.max(-T.reverse, f - 95 * dt); g.throttle = 1; } }
   else { f -= f * T.drag * dt; f -= Math.sign(f) * Math.min(Math.abs(f), 32 * dt); }
   if (f > top) f -= Math.min(f - top, (lawn ? 260 : 130) * dt);
-  l *= Math.exp(-(g.boosting ? 4 : 10) * (g.rain > .5 ? .42 : 1) * dt);
+  l *= Math.exp(-(g.boosting ? 4 : 10) * (1 - slick * 1.27) * dt);
   const want = (key.right - key.left) * T.steerMax / (1 + Math.max(0, Math.abs(f) - 70) / 150);
   g.steer += clamp(want - g.steer, -2.8 * dt, 2.8 * dt);
-  const da = f * Math.tan(g.steer) / T.wheelbase * dt * (1 - g.rain * .1);
+  const da = f * Math.tan(g.steer) / T.wheelbase * dt * (1 - slick * .2);
   g.a += da; const c1 = Math.cos(g.a), s1 = Math.sin(g.a);
   g.vx = c1 * f - s1 * l; g.vy = s1 * f + c1 * l;
   g.x += g.vx * dt + (c1 - c0) * 22; g.y += g.vy * dt + (s1 - s0) * 22; // pivots near the rear axle
@@ -342,7 +390,9 @@ function step(dt) {
   if (g.x > 2230 && g.x < 2330 && Math.abs(g.y - 1075) < 40) once('dead', "Dead end back there. You'll have to back her out.");
   // --- backup beeper, horn ---
   if (f < -12) { g.beep -= dt; if (g.beep <= 0) { g.beep = .7; S.beep(); } } else g.beep = 0;
-  if (key.horn && g.hornCool <= 0) { g.hornCool = 1; S.horn(); honk(); }
+  if (key.horn && g.hornCool <= 0) { g.hornCool = 1; paint === 'gold' ? S.tune() : S.horn(); honk();
+    if (!rigFound && dist(g.x, g.y, RIG.x, RIG.y) < 140) { g.rigGlow = ++g.rigHonks; if (g.rigHonks < 3) bubble(RIG.x, RIG.y - 22, ['*cough*', '*rrr-rrr-rrr*'][g.rigHonks - 1]); else return wakeRig(); }
+  }
 
   // --- cans ---
   g.working = false;
@@ -359,9 +409,9 @@ function step(dt) {
   }
   g.near = near;
   if (near && speed < T.stopSpeed) {
-    if (g.load >= T.capacity) once('full', "You're full! Follow the yellow arrow back to the yard and dump it.");
+    if (g.load >= G.cap) once('full', "You're full! Follow the yellow arrow back to the yard and dump it.");
     else {
-      near.p += dt / (T.loadTime * (near.tipped ? 2 : 1)); g.working = true;
+      near.p += dt / (g.loadTime * (near.tipped ? 2 : 1)); g.working = true;
       if (near.p >= 1) {
         near.state = 1; g.load++; g.picked++; S.can(); mood(2.6); g.tank = Math.min(1, g.tank + .25);
         for (let k = 0; k < 9; k++) G.bits.push({ x: near.x, y: near.y, vx: (g.x - c1 * 40 - near.x) * 2 + Math.random() * 60 - 30, vy: (g.y - s1 * 40 - near.y) * 2 + Math.random() * 60 - 30, t: .45, c: pick(['#e6e1d3', '#4b4338', '#2f3133', '#a0543f']) });
@@ -369,15 +419,15 @@ function step(dt) {
         if (g.robeAt.includes(g.picked)) { g.robeAt = g.robeAt.filter(n => n !== g.picked); robeGuy(near); }
         const togo = g.cans.length - g.picked;
         if (!togo) say("That's the last can! Bring it home and dump it.", true);
-        else if (g.load === T.capacity) once('full', "You're full! Follow the yellow arrow back to the yard and dump it.");
-        else if (g.picked === 1) say('See? Easy. Now do that twenty-one more times.');
+        else if (g.load === G.cap) once('full', "You're full! Follow the yellow arrow back to the yard and dump it.");
+        else if (g.picked === 1) say(`See? Easy. Now do that ${togo} more times.`);
       }
     }
   }
   // --- the yard ---
   if (g.load && g.x > YARD.x && g.x < YARD.x + YARD.w && g.y > YARD.y && g.y < YARD.y + YARD.h && speed < T.stopSpeed) {
     g.dumping += dt; g.working = true; if (Math.random() < .5) g.bits.push({ x: g.x - c1 * 46, y: g.y - s1 * 46, vx: -c1 * 60 + Math.random() * 50 - 25, vy: -s1 * 60 + Math.random() * 50 - 25, t: .7, c: pick(['#e6e1d3', '#4b4338', '#2f3133', '#a0543f']) });
-    if (g.dumping > T.dumpTime * (.4 + .6 * g.load / T.capacity)) { bubble(g.x, g.y - 40, g.load + ' cans dumped'); g.dumped += g.load; g.load = 0; g.dumping = 0; g.tank = 1; S.good(); mood(8); if (g.dumped < g.cans.length) say(pick(['Good load. Back out there.', "She's empty. Go get the rest."])); }
+    if (g.dumping > T.dumpTime * (.4 + .6 * g.load / G.cap)) { bubble(g.x, g.y - 40, g.load + ' cans dumped'); g.dumped += g.load; g.load = 0; g.dumping = 0; g.tank = 1; S.good(); mood(8); if (g.dumped < g.cans.length) { if (!rigFound && !g.said.rig) once('rig', "See that old rig by the south fence? Nobody's got the heart to scrap her. Give her a honk if you're feeling sentimental."); else say(pick(['Good load. Back out there.', "She's empty. Go get the rest."])); } }
   } else g.dumping = 0;
 
   weather(dt); people(dt, speed); traffic(dt);
@@ -391,19 +441,26 @@ function step(dt) {
 }
 
 function weather(dt) {
-  const g = G; if (g.t > T.rainAt) { once('rain', "Here comes the rain. Brakes'll be mush, give yourself room."); g.rain = Math.min(1, g.rain + dt / 6); }
-  if (g.t > T.treeAt && !g.tree) {
-    // Drop it on the street the driver is most likely to want next, but never on top of them.
-    let best = null, bd = 1e9; const gx0 = g.load > 5 ? 900 : g.x, gy0 = g.load > 5 ? 1075 : g.y;
-    const consider = (x, y, v, name) => { if (dist(x, y, g.x, g.y) < 430) return; const d = dist(x, y, gx0, gy0) + dist(x, y, g.x, g.y) * .5; if (d < bd) { bd = d; best = { x, y, v, name }; } };
-    for (let n = 0; n < 3; n++) for (let k = 1; k < 3; k++) { consider(SX[n] + 560, SY[k], 0, HN[k]); consider(SX[k], SY[n] + (n === 1 ? 480 : 470), 1, VN[k]); }
-    if (best) {
-      g.tree = { ...best, fall: 0 }; const L = 93; solids.push(best.v ? { x: best.x - L, y: best.y - 13, w: L * 2, h: 26, what: 'fallen tree' } : { x: best.x - 13, y: best.y - L, w: 26, h: L * 2, what: 'fallen tree' });
-      g.flash = .5; S.thunder(); S.crack(); say(`Tree down on ${best.name}! You'll have to go around.`, true);
-    }
-  }
-  if (g.tree) g.tree.fall = Math.min(1, g.tree.fall + dt * 1.6);
+  const g = G, d = g.day;
+  if (d.rain && g.t > d.rain) { once('rain', "Here comes the rain. Brakes'll be mush, give yourself room."); g.rain = Math.min(1, g.rain + dt / 6); }
+  if (d.trees && g.trees.length < d.trees.length && g.t > d.trees[g.trees.length]) dropTree();
+  for (const t of g.trees) t.fall = Math.min(1, t.fall + dt * 1.6);
   if (g.rain > .8 && Math.random() < dt / 22) { g.flash = .3; setTimeout(S.thunder, 700); }
+  if (d.wind) { // gusts roll the loose cans east or west
+    if (g.gust > 0) {
+      g.gust -= dt;
+      for (const c of g.cans) if (!c.state && !c.p && c !== g.near) { c.dx = lerp(c.dx, g.gustDir * (55 + (c.x * 7 % 40)), dt * 3); c.a += c.dx * dt * .1; }
+    } else if (g.t > g.gustAt) { g.gust = 2.1; g.gustAt = g.t + 13 + Math.random() * 6; g.gustDir = Math.random() < .5 ? 1 : -1; S.gust(); once('wind', 'There go the cans! Keep an eye on the map.'); }
+  }
+}
+function dropTree() {
+  // Drop it on the street the driver is most likely to want next, but never on top of them.
+  const g = G; let best = null, bd = 1e9; const gx0 = g.load > 5 ? 900 : g.x, gy0 = g.load > 5 ? 1075 : g.y;
+  const consider = (x, y, v, name) => { if (dist(x, y, g.x, g.y) < 430 || g.trees.some(t => dist(t.x, t.y, x, y) < 900)) return; const d = dist(x, y, gx0, gy0) + dist(x, y, g.x, g.y) * .5; if (d < bd) { bd = d; best = { x, y, v, name }; } };
+  for (let n = 0; n < 3; n++) for (let k = 1; k < 3; k++) { consider(SX[n] + 560, SY[k], 0, HN[k]); consider(SX[k], SY[n] + (n === 1 ? 480 : 470), 1, VN[k]); }
+  if (!best) return;
+  const L = 93, t = { ...best, fall: 0 }; t.r = t.v ? { x: t.x - L, y: t.y - 13, w: L * 2, h: 26 } : { x: t.x - 13, y: t.y - L, w: 26, h: L * 2 };
+  g.trees = [...g.trees, t]; solids.push({ ...t.r, what: 'fallen tree' }); g.flash = .5; S.thunder(); S.crack(); say(`Tree down on ${t.name}! You'll have to go around.`, true);
 }
 
 function robeGuy(c) {
@@ -411,6 +468,7 @@ function robeGuy(c) {
   G.people.push({ type: 'robe', x: c.x + Math.cos(a) * 20, y, t: 15, phase: 0, face: 0 }); bubble(c.x, y - 24, 'WAIT! One more bag!', { t: 3 }); once('robe', "Hold up, somebody's chasing you. Stop and take the bag.");
 }
 function honk() {
+  for (const c of G.cars) if (c.v < 5 && !c.back && dist(c.x, c.y, G.x, G.y) < 150) { c.back = 1.8; bubble(c.x, c.y - 22, pick(['Okay, okay!', 'Fine, backing up!'])); }
   for (const p of G.people) { const d = dist(p.x, p.y, G.x, G.y); if (d > 300) continue;
     if (p.type === 'lady' && p.state === 'cross') { p.stop = 2.5; p.rude = true; complain(p.x, p.y - 26, pick(['Well! I never!', "Don't you honk at me!", 'I know your mother!']), 6); }
     if (p.type === 'kid' && !p.done) { p.stop = 1.6; bubble(p.x, p.y - 22, 'Whoa!'); }
@@ -480,20 +538,21 @@ function traffic(dt) {
     const [x, y, a] = carPos(c); c.x = x; c.y = y; if (c.a === null) c.a = a; c.a += angDiff(a, c.a) * Math.min(1, dt * 7);
     const cx = Math.cos(a), cy = Math.sin(a); let blocked = truckGap(x + cx * 48, y + cy * 48) < 38 || truckGap(x + cx * 24, y + cy * 24) < 36;
     for (const p of g.people) if (p.type !== 'robe' && dist(p.x, p.y, x + cx * 55, y + cy * 55) < 48) blocked = true;
-    if (g.tree && dist(clamp(x + cx * 60, g.tree.x - (g.tree.v ? 93 : 13), g.tree.x + (g.tree.v ? 93 : 13)), clamp(y + cy * 60, g.tree.y - (g.tree.v ? 13 : 93), g.tree.y + (g.tree.v ? 13 : 93)), x + cx * 40, y + cy * 40) < 40) { blocked = true; if (dist(x, y, g.x, g.y) > 900) { c.s += 260; c.a = null; } }
-    c.v = blocked ? Math.max(0, c.v - 260 * dt) : Math.min(80, c.v + 70 * dt); c.s += c.v * dt;
-    if (blocked && dist(x, y, g.x, g.y) < 130) { c.stuck += dt; if (c.stuck > 5) { c.stuck = -4; tone(420, .3, 'square', .06); bubble(x, y - 22, pick(['Move it!', 'Some of us have jobs!', 'Beep beep!']), { bad: 1 }); } } else c.stuck = 0;
+    for (const t of g.trees) { const px = x + cx * 50, py = y + cy * 50; if (dist(clamp(px, t.r.x, t.r.x + t.r.w), clamp(py, t.r.y, t.r.y + t.r.h), px, py) < 32) { blocked = true; if (dist(x, y, g.x, g.y) > 900) { c.s += 260; c.a = null; } } }
+    c.back = Math.max(0, (c.back || 0) - dt);
+    c.v = c.back > 0 ? (truckGap(x - cx * 45, y - cy * 45) < 38 ? 0 : -65) : blocked ? Math.max(0, c.v - 260 * dt) : Math.min(80, c.v + 70 * dt); c.s += c.v * dt; if (c.s < 0) c.s += 2 * (c.b.x1 - c.b.x0 + c.b.y1 - c.b.y0 + 192);
+    if (blocked && dist(x, y, g.x, g.y) < 130) { c.stuck += dt; if (c.stuck > 4) { c.stuck = -3; c.back = 1.8; tone(420, .3, 'square', .06); bubble(x, y - 22, pick(['Move it!', 'Some of us have jobs!', 'Beep beep!']), { bad: 1 }); } } else c.stuck = 0;
     for (const [ox, oy] of DIRS()) for (const k of [-13, 13]) { const px = x + cx * k, py = y + cy * k, dx = g.x + ox - px, dy = g.y + oy - py, d = Math.hypot(dx, dy); if (d < RAD + 11 && d > .01) { crash(bump(ox, oy, dx / d, dy / d, RAD + 11 - d), 'car', null, px, py); c.v = 0; } }
   }
 }
 
 // ---------- Dispatch directions: shortest way by street and alley ----------
-function graph(tree) {
+function graph(trees) {
   const nodes = [], segs = [], at = new Map(), node = (x, y) => { const k = x + ',' + y; if (!at.has(k)) { at.set(k, nodes.length); nodes.push({ x, y }); } return at.get(k); };
   const seg = (x0, y0, x1, y1) => {
-    if (tree) { // cut the street on both sides of the trunk
-      if (tree.v && x0 === x1 && x0 === tree.x && tree.y > y0 && tree.y < y1) { segs.push([node(x0, y0), node(x0, tree.y - 75)], [node(x0, tree.y + 75), node(x1, y1)]); return; }
-      if (!tree.v && y0 === y1 && y0 === tree.y && tree.x > x0 && tree.x < x1) { segs.push([node(x0, y0), node(tree.x - 75, y0)], [node(tree.x + 75, y0), node(x1, y1)]); return; }
+    for (const t of trees) { // cut the street on both sides of the trunk
+      if (t.v && x0 === x1 && x0 === t.x && t.y > y0 && t.y < y1) { segs.push([node(x0, y0), node(x0, t.y - 75)], [node(x0, t.y + 75), node(x1, y1)]); return; }
+      if (!t.v && y0 === y1 && y0 === t.y && t.x > x0 && t.x < x1) { segs.push([node(x0, y0), node(t.x - 75, y0)], [node(t.x + 75, y0), node(x1, y1)]); return; }
     }
     segs.push([node(x0, y0), node(x1, y1)]);
   };
@@ -502,17 +561,18 @@ function graph(tree) {
   for (const b of blocks) if (b.hasAlley || b.kind === 'yard') seg(SX[b.i], b.yc, b.kind === 'shops' ? b.x1 - 85 : SX[b.i + 1], b.yc);
   return { nodes, segs };
 }
-function project(gr, x, y) {
+function project(gr, x, y, truck) {
   let best = null, bd = 1e9;
-  gr.segs.forEach(([a, b], i) => { const A = gr.nodes[a], B = gr.nodes[b], qx = clamp(x, Math.min(A.x, B.x), Math.max(A.x, B.x)), qy = clamp(y, Math.min(A.y, B.y), Math.max(A.y, B.y)), d = dist(x, y, qx, qy); if (d < bd) { bd = d; best = { x: qx, y: qy, i }; } });
+  const yard = truck && blocks.find(b => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && Math.abs(y - b.yc) > ALLEY + 8 && b.kind !== 'yard'); // in somebody's yard, the alley is behind a fence
+  gr.segs.forEach(([a, b], i) => { const A = gr.nodes[a], B = gr.nodes[b]; if (yard && A.y === yard.yc && B.y === yard.yc) return; const qx = clamp(x, Math.min(A.x, B.x), Math.max(A.x, B.x)), qy = clamp(y, Math.min(A.y, B.y), Math.max(A.y, B.y)), d = dist(x, y, qx, qy); if (d < bd) { bd = d; best = { x: qx, y: qy, i }; } });
   return best;
 }
 let gCache = null, gTree;
 function navigate() {
-  const g = G; if (!gCache || gTree !== g.tree) { gCache = graph(g.tree); gTree = g.tree; }
-  const gr = gCache, N = gr.nodes, open = g.cans.filter(c => !c.state), yard = !!g.load && (g.load >= T.capacity || !open.length);
+  const g = G; if (!gCache || gTree !== g.trees) { gCache = graph(g.trees); gTree = g.trees; }
+  const gr = gCache, N = gr.nodes, open = g.cans.filter(c => !c.state), yard = !!g.load && (g.load >= G.cap || !open.length);
   const goals = yard ? [{ x: YARD.x + YARD.w / 2, y: YARD.y + YARD.h / 2 }] : open; if (!goals.length) return null;
-  const st = project(gr, g.x, g.y), c = Math.cos(g.a), s = Math.sin(g.a), behind = (x, y) => (x - g.x) * c + (y - g.y) * s < -30 ? 260 : 0; // turning a truck around costs time
+  const st = project(gr, g.x, g.y, true), c = Math.cos(g.a), s = Math.sin(g.a), behind = (x, y) => (x - g.x) * c + (y - g.y) * s < -30 ? 260 : 0; // turning a truck around costs time
   const D = N.map(() => 1e9), prev = N.map(() => -1), done = new Set();
   const deadEnd = n => gr.segs.filter(q => q.includes(n)).length < 2; // no use driving on to a wall or a trunk to turn around
   for (const n of gr.segs[st.i]) if (!deadEnd(n)) D[n] = dist(st.x, st.y, N[n].x, N[n].y) + behind(N[n].x, N[n].y);
@@ -534,14 +594,43 @@ function navigate() {
 function finish() {
   const g = G; mode = 'over'; const all = g.dumped >= g.cans.length, n = g.cans.length;
   const eff = (g.dumped + g.load * .5) / n, early = all ? Math.floor(g.left) : 0;
-  const pts = eff * 62 + g.boss * .28 + Math.min(10, early / 4) - g.complaints - g.damage / 25, grade = pts >= 92 ? 'A+' : pts >= 82 ? 'A' : pts >= 68 ? 'B' : pts >= 52 ? 'C' : pts >= 34 ? 'D' : 'F';
+  const pts = eff * 62 + g.boss * .28 + Math.min(10, early / 4) - Math.min(28, g.complaints + g.damage / 25), grade = pts >= 92 ? 'A+' : pts >= 82 ? 'A' : pts >= 68 ? 'B' : pts >= 52 || all ? 'C' : pts >= 34 ? 'D' : 'F';
   const cansPay = Math.round((g.dumped + g.load * .5) * 12), pay = cansPay + g.tips + early * 2 - g.damage;
   const who = driver || 'Driver';
   const quote = { 'A+': `${who}, I've been doing this thirty years. That was beautiful.`, A: `Now that's a route. Coffee's on me, ${who}.`, B: 'Solid work. Couple of phone calls, nothing I can\'t handle.', C: 'You got through it. Half the job is not hitting things.', D: 'I had people calling all morning. Get some sleep.', F: 'Thought it was easy, huh?' }[grade];
+  week.day++; week.bank += Math.max(0, pay); week.log.push({ grade, pay, cans: g.dumped, of: n, complaints: g.complaints }); saveWeek();
   const best = +store.get('gm-best') || 0, rec = pay > best; if (rec) store.set('gm-best', pay);
-  $('stamp').textContent = grade; $('rHead').textContent = all ? 'Route complete' : "Shift's over"; $('rQuote').textContent = `“${quote}” Sal`;
+  $('stamp').textContent = grade; $('rHead').textContent = `${g.day.name}: ${all ? 'route complete' : "shift's over"}`; $('rQuote').textContent = `“${quote}” Sal`;
   $('rTable').innerHTML = [[`Cans dumped, ${g.dumped} of ${n}` + (g.load ? ` (${g.load} still in the truck)` : ''), cansPay], ['Tips', g.tips], [`Done early, ${early} seconds`, early * 2], ['Damage', -g.damage]].map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('') + `<tr><td>Phone complaints</td><td>${g.complaints}</td></tr><tr class="total"><td>${rec ? 'Pay, a new best' : 'Pay'}</td><td>${money(pay)}</td></tr>`;
+  $('bNext').textContent = week.day >= DAYS.length ? 'See your week' : 'Take it to the garage'; $('bAgain').textContent = `Redo ${g.day.name} instead`;
   setTimeout(() => { $('results').hidden = false; $('hud').hidden = true; }, 900); grade[0] < 'C' ? S.turbo() : S.bad();
+}
+const SCREENS = ['title', 'results', 'paused', 'garage', 'weekEnd', 'egg'];
+function show(id) { for (const k of SCREENS) $(k).hidden = k !== id; $('hud').hidden = id !== null; }
+function garage() {
+  mode = 'menu'; show('garage'); const d = today();
+  $('gBank').textContent = money(week.bank);
+  $('gItems').replaceChildren(...SHOP.map(it => {
+    const have = lvl(it.id), max = have >= it.cost.length, li = document.createElement('li'), info = document.createElement('div'), b = document.createElement('button');
+    info.innerHTML = `<b>${it.name}</b><span>${it.what}</span>`;
+    b.type = 'button'; b.className = 'buy'; b.textContent = max ? 'Maxed out' : (have ? 'Again ' : '') + money(it.cost[have]); b.disabled = max || week.bank < it.cost[have];
+    b.setAttribute('aria-label', max ? `${it.name}, maxed out` : `Buy ${it.name} for ${money(it.cost[have])}`);
+    b.onclick = () => { if (lvl(it.id) !== have || week.bank < it.cost[have]) return; week.bank -= it.cost[have]; week.up[it.id] = have + 1; saveWeek(); S.good(); garage(); };
+    li.append(info, b); return li;
+  }));
+  $('gPaint').hidden = !rigFound; $('bPaint').textContent = paint === 'gold' ? 'Drive the green truck' : 'Drive the old rig';
+  $('gDay').textContent = `${d.name}: ${d.forecast}`; $('gNote').textContent = d.note; $('bGo').textContent = `Punch in for ${d.name}`;
+}
+function weekEnd() {
+  mode = 'menu'; show('weekEnd'); const val = { 'A+': 5, A: 4, B: 3, C: 2, D: 1, F: 0 }, avg = week.log.reduce((a, l) => a + val[l.grade], 0) / Math.max(1, week.log.length), who = driver || 'Driver';
+  const [head, quote] = avg >= 4 ? ['Garbage Man of the Year', `They ought to name a street after you, ${who}.`] : avg >= 3 ? ['Garbage Man of the Week', `Your picture's going up by the coffee machine, ${who}.`] : avg >= 2 ? ['A week of honest work', "Not everybody makes it to Friday. You did."] : ['You survived', "Still think it's easy?"];
+  $('wHead').textContent = head; $('wQuote').textContent = `“${quote}” Sal`;
+  $('wTable').innerHTML = week.log.map((l, i) => `<tr><td>${DAYS[i].name}</td><td>${l.cans} of ${l.of}</td><td class="g">${l.grade}</td><td>${money(l.pay)}</td></tr>`).join('') + `<tr class="total"><td>Week ${week.n}</td><td></td><td></td><td>${money(week.log.reduce((a, l) => a + l.pay, 0))}</td></tr>`;
+}
+function wakeRig() {
+  mode = 'egg'; rigFound = true; store.set('gm-rig', '1'); store.set('gm-paint', 'gold'); Object.keys(key).forEach(k => key[k] = 0); S.tune(); mood(15);
+  bubble(RIG.x, RIG.y - 22, 'VROOM!'); draw(0);
+  setTimeout(() => { paint = 'gold'; G.rigGlow = 0; show('egg'); }, 1500);
 }
 const money = n => (n < 0 ? '-$' : '$') + Math.abs(n);
 
@@ -554,13 +643,14 @@ function shade(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => clamp(Ma
 const shadeC = new Map(), sh = (h, k) => { const q = h + k; let v = shadeC.get(q); if (!v) shadeC.set(q, v = shade(h, k)); return v; };
 
 function drawBox(b) {
+  const top = b.shop || b.roof ? (snowy ? '#dfe7ed' : b.flat || b.roof) : b.flat;
   const x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h, z = b.z, base = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], up = base.map(p => P(p[0], p[1], z)), sides = [.62, .8, .92, 1];
   for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; poly(sh(b.wall, [.72, .62, .78, 1][i]), [base[i], base[j], up[j], up[i]]); }
   if (b.shop) { // windows on the two long faces
     for (const [i, j, k] of [[0, 1, .3], [3, 2, .3]]) for (let n = 0; n < 4; n++) { const u0 = (n + .2) / 4, u1 = (n + .8) / 4, q = (u, v) => { const p = [lerp(base[i][0], base[j][0], u), lerp(base[i][1], base[j][1], u)], r = P(p[0], p[1], z); return [lerp(p[0], r[0], v), lerp(p[1], r[1], v)]; }; poly('#2c3b45', [q(u0, k), q(u1, k), q(u1, .75), q(u0, .75)]); }
   }
-  if (b.flat) { poly(b.flat, up); if (b.shop) { cx.strokeStyle = sh(b.flat, 1.25); cx.lineWidth = 4; cx.stroke(); const [ux, uy] = P(b.x + b.w * .7, b.y + b.h * .4, z + 6); cx.fillStyle = sh(b.flat, .7); cx.fillRect(ux - 13, uy - 11, 28, 24); cx.fillStyle = '#d5d7d6'; cx.fillRect(ux - 15, uy - 14, 27, 22); } return; }
-  const e = 5, E = [P(x0 - e, y0 - e, z), P(x1 + e, y0 - e, z), P(x1 + e, y1 + e, z), P(x0 - e, y1 + e, z)], rz = z + 20, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, c = b.roof;
+  if (b.flat) { poly(top, up); if (b.shop) { cx.strokeStyle = sh(top, 1.25); cx.lineWidth = 4; cx.stroke(); const [ux, uy] = P(b.x + b.w * .7, b.y + b.h * .4, z + 6); cx.fillStyle = sh(b.flat, .7); cx.fillRect(ux - 13, uy - 11, 28, 24); cx.fillStyle = '#d5d7d6'; cx.fillRect(ux - 15, uy - 14, 27, 22); } return; }
+  const e = 5, E = [P(x0 - e, y0 - e, z), P(x1 + e, y0 - e, z), P(x1 + e, y1 + e, z), P(x0 - e, y1 + e, z)], rz = z + 20, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, c = top;
   if (b.gable === 'x') { const i = b.w * .16, a = P(x0 + i, my, rz), d = P(x1 - i, my, rz); poly(sh(c, 1.12), [E[0], E[1], d, a]); poly(sh(c, .82), [E[3], E[2], d, a]); poly(sh(c, 1.02), [E[0], a, E[3]]); poly(sh(c, .72), [E[1], d, E[2]]); }
   else { const i = b.h * .1, a = P(mx, y0 + i, rz), d = P(mx, y1 - i, rz); poly(sh(c, 1.12), [E[0], a, d, E[3]]); poly(sh(c, .76), [E[1], a, d, E[2]]); poly(sh(c, 1), [E[0], a, E[1]]); poly(sh(c, .86), [E[3], d, E[2]]); }
   if (b.w > 80) { const [qx, qy] = P(x0 + b.w * .72, y0 + b.h * .3, rz + 5); cx.fillStyle = '#00000030'; cx.fillRect(qx - 4, qy - 3, 14, 14); cx.fillStyle = '#8f4a38'; cx.fillRect(qx - 7, qy - 7, 13, 13); cx.fillStyle = '#2b2523'; cx.fillRect(qx - 4, qy - 4, 7, 7); }
@@ -568,7 +658,7 @@ function drawBox(b) {
 function drawTree(p) {
   const [tx, ty] = P(p.x, p.y, 20); cx.strokeStyle = '#5b4632'; cx.lineWidth = 8; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(p.x, p.y); cx.lineTo(tx, ty); cx.stroke();
   const cols = p.tint < .3 ? ['#7c6a2c', '#a58a35', '#c8a743'] : p.tint < .65 ? ['#35603a', '#477a47', '#5d9354'] : ['#3f6a34', '#588840', '#76a350'], sway = G ? Math.sin(G.t * 2.2 + p.x) * (G.rain * 3.4 + .7) : 0;
-  [[26, 1, 0], [40, .76, -.12], [52, .46, -.2]].forEach(([z, k, o], i) => { const [x, y] = P(p.x + p.crown * o + sway * i * .5, p.y + p.crown * o, z), r = p.crown * k; cx.fillStyle = cols[i]; cx.beginPath(); for (let n = 0; n < 7; n++) { const a = n / 7 * 6.283 + p.x; cx.moveTo(x + Math.cos(a) * r * .55 + r * .5, y + Math.sin(a) * r * .55); cx.arc(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, r * .5, 0, 6.3); } cx.fill(); });
+  [[26, 1, 0], [40, .76, -.12], [52, .46, -.2]].forEach(([z, k, o], i) => { const [x, y] = P(p.x + p.crown * o + sway * i * .5, p.y + p.crown * o, z), r = p.crown * k; cx.fillStyle = snowy && i ? ['', '#c9d6dd', '#eff4f7'][i] : cols[i]; cx.beginPath(); for (let n = 0; n < 7; n++) { const a = n / 7 * 6.283 + p.x; cx.moveTo(x + Math.cos(a) * r * .55 + r * .5, y + Math.sin(a) * r * .55); cx.arc(x + Math.cos(a) * r * .55, y + Math.sin(a) * r * .55, r * .5, 0, 6.3); } cx.fill(); });
 }
 const rr = (x, y, w, h, r) => { cx.beginPath(); cx.roundRect ? cx.roundRect(x, y, w, h, r) : cx.rect(x, y, w, h); };
 function drawCar(x, y, a, c, moving, dent) {
@@ -579,22 +669,24 @@ function drawCar(x, y, a, c, moving, dent) {
   if (dent) { cx.strokeStyle = '#1b1c1e'; cx.lineWidth = 1.5; cx.beginPath(); cx.moveTo(12, -10); cx.lineTo(16, -4); cx.lineTo(13, 0); cx.lineTo(19, 6); cx.moveTo(16, -4); cx.lineTo(21, -3); cx.stroke(); }
   cx.restore();
 }
-function drawTruck(g) {
+const PAINT = { green: ['#1f5a38', '#2f8a55', '#3ea368', '#22683f', '#f3f0e6'], gold: ['#7a5310', '#d39a1e', '#f0c04a', '#9a6c12', '#fff6da'], rust: ['#4d4038', '#7d6a58', '#927c66', '#5a4a3d', '#b5a893'] };
+function drawTruck(g, skin = paint, label = driver || 'SANITATION') {
+  const [cHop, cBody, cTop, cLine, cCab] = PAINT[skin];
   cx.save(); cx.translate(g.x, g.y); cx.fillStyle = '#0d152850'; cx.save(); cx.translate(11, 13); cx.rotate(g.a); rr(-45, -17, 90, 34, 5); cx.fill(); cx.restore();
   cx.rotate(g.a); const jig = g.working ? Math.sin(g.t * 60) * .7 : 0; cx.translate(0, jig);
   cx.fillStyle = '#161718'; for (const s of [-1, 1]) { cx.fillRect(-32, s * 16 - 3, 13, 6); cx.fillRect(-17, s * 16 - 3, 13, 6); cx.save(); cx.translate(30, s * 15); cx.rotate(g.steer); cx.fillRect(-7, -3.5, 14, 7); cx.restore(); }
   cx.fillStyle = '#2b2d2e'; cx.fillRect(-46, -14, 88, 28);
   // hopper
-  cx.fillStyle = '#1f5a38'; rr(-47, -16, 18, 32, 3); cx.fill(); cx.fillStyle = '#17191a'; cx.fillRect(-44, -12, 11, 24);
+  cx.fillStyle = cHop; rr(-47, -16, 18, 32, 3); cx.fill(); cx.fillStyle = '#17191a'; cx.fillRect(-44, -12, 11, 24);
   if (g.load) { const cs = ['#e6e1d3', '#4b4338', '#7d8b63', '#a0543f', '#3a3c40']; for (let k = 0; k < g.load * 1.6; k++) { cx.fillStyle = cs[k % 5]; cx.beginPath(); cx.arc(-43 + (k * 5) % 10, -10 + (k * 7.3) % 20, 2.8, 0, 7); cx.fill(); } }
   // body
-  cx.fillStyle = '#2f8a55'; rr(-30, -17, 50, 34, 3); cx.fill(); cx.fillStyle = '#3ea368'; rr(-28, -13, 46, 20, 2); cx.fill();
-  cx.strokeStyle = '#22683f'; cx.lineWidth = 1.5; for (const x of [-18, -6, 6]) { cx.beginPath(); cx.moveTo(x, -16); cx.lineTo(x, 16); cx.stroke(); }
-  cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; const nm = (driver || 'SANITATION').toUpperCase(); let fs = 15; cx.font = `700 ${fs}px "Avenir Next Condensed","Arial Narrow",sans-serif`; const tw = cx.measureText(nm).width; if (tw > 44) { fs = Math.max(6, fs * 44 / tw); cx.font = `700 ${fs}px "Avenir Next Condensed","Arial Narrow",sans-serif`; }
+  cx.fillStyle = cBody; rr(-30, -17, 50, 34, 3); cx.fill(); cx.fillStyle = cTop; rr(-28, -13, 46, 20, 2); cx.fill();
+  cx.strokeStyle = cLine; cx.lineWidth = 1.5; for (const x of [-18, -6, 6]) { cx.beginPath(); cx.moveTo(x, -16); cx.lineTo(x, 16); cx.stroke(); }
+  cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; const nm = label.toUpperCase(); let fs = 15; cx.font = `700 ${fs}px "Avenir Next Condensed","Arial Narrow",sans-serif`; const tw = cx.measureText(nm).width; if (tw > 44) { fs = Math.max(6, fs * 44 / tw); cx.font = `700 ${fs}px "Avenir Next Condensed","Arial Narrow",sans-serif`; }
   const flip = Math.cos(g.a) < -.01; cx.save(); cx.translate(-5, 0); if (flip) cx.rotate(Math.PI); cx.fillText(nm, 0, 1); cx.restore();
   // cab
-  cx.fillStyle = '#f3f0e6'; rr(22, -15, 23, 30, 5); cx.fill(); cx.fillStyle = '#24343f'; rr(36, -13, 6, 26, 2); cx.fill(); cx.fillStyle = '#dcd8cb'; rr(24, -12, 10, 24, 2); cx.fill();
-  cx.fillStyle = '#f3f0e6'; cx.fillRect(37, -19, 3, 4); cx.fillRect(37, 15, 3, 4);
+  cx.fillStyle = cCab; rr(22, -15, 23, 30, 5); cx.fill(); cx.fillStyle = '#24343f'; rr(36, -13, 6, 26, 2); cx.fill(); cx.fillStyle = '#dcd8cb'; rr(24, -12, 10, 24, 2); cx.fill();
+  cx.fillStyle = cCab; cx.fillRect(37, -19, 3, 4); cx.fillRect(37, 15, 3, 4);
   cx.fillStyle = (g.t * 3 % 1) < .5 ? '#ffb13d' : '#c26a10'; cx.fillRect(26, -8, 4, 16);
   cx.fillStyle = g.braking ? '#ff3b2f' : '#8d1f18'; cx.fillRect(-48, -15, 3, 6); cx.fillRect(-48, 9, 3, 6); if (g.f < -8) { cx.fillStyle = '#fff'; cx.fillRect(-48, -8, 3, 4); cx.fillRect(-48, 4, 3, 4); }
   if (g.boosting) for (const s of [-1, 1]) { const L = 18 + Math.random() * 16; cx.fillStyle = '#ff9a2e'; cx.beginPath(); cx.moveTo(-48, s * 11 - 4); cx.lineTo(-48 - L, s * 11); cx.lineTo(-48, s * 11 + 4); cx.fill(); cx.fillStyle = '#ffe9a8'; cx.beginPath(); cx.moveTo(-48, s * 11 - 2); cx.lineTo(-48 - L * .5, s * 11); cx.lineTo(-48, s * 11 + 2); cx.fill(); }
@@ -615,6 +707,7 @@ function drawPerson(p) {
   cx.restore();
 }
 function drawCan(c, g) {
+  if (g.snow && !c.tipped) { const d = dist(c.x, c.y, g.x, g.y); if (d > 330) return; if (d > 210) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(c.x, c.y, 13, 0, 7); cx.fill(); cx.fillStyle = '#b9c8d1'; cx.beginPath(); cx.arc(c.x + 3, c.y + 3, 5, 0, 7); cx.fill(); return; } }
   const near = g.near === c, pulse = 1 + Math.sin(g.t * 5 + c.x) * .12;
   cx.strokeStyle = near ? '#ffd34d' : '#ffffffb0'; cx.lineWidth = near ? 3.5 : 2; cx.beginPath(); cx.arc(c.x, c.y, 17 * pulse, 0, 7); cx.stroke();
   cx.save(); cx.translate(c.x, c.y); cx.fillStyle = '#0004'; cx.beginPath(); cx.ellipse(5, 6, 10, 9, 0, 0, 7); cx.fill();
@@ -641,7 +734,7 @@ function draw(dt) {
   if (mode === 'title') { cam.t = (cam.t || 0) + dt * .05; cam.x = 1300 + Math.cos(cam.t) * 720; cam.y = 1075 + Math.sin(cam.t) * 560; } else { cam.x = lerp(cam.x, tx, e); cam.y = lerp(cam.y, ty, e); }
   cam.shake = Math.max(0, cam.shake - dt * 26); const calm = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1, sx = (Math.random() - .5) * cam.shake * calm, sy = (Math.random() - .5) * cam.shake * calm;
   const s = cam.s * DPR, hw = VW / cam.s / 2, hh = VH / cam.s / 2;
-  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#6f9a56'; cx.fillRect(0, 0, cv.width, cv.height);
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = snowy ? '#eef2f5' : '#6f9a56'; cx.fillRect(0, 0, cv.width, cv.height);
   cx.setTransform(s, 0, 0, s, cv.width / 2 - (cam.x + sx) * s, cv.height / 2 - (cam.y + sy) * s);
   const ax = Math.max(0, cam.x - hw - 10), ay = Math.max(0, cam.y - hh - 10), bx = Math.min(W, cam.x + hw + 10), by = Math.min(H, cam.y + hh + 10);
   cx.drawImage(ground, ax * GS, ay * GS, (bx - ax) * GS, (by - ay) * GS, ax, ay, bx - ax, by - ay);
@@ -650,6 +743,10 @@ function draw(dt) {
   for (const p of parked) if (vis(p.x, p.y, 40)) drawCar(p.x, p.y, p.a, p.c, 0, p.dent);
   for (const c of g.cars) if (c.a !== null && vis(c.x, c.y, 40)) drawCar(c.x, c.y, c.a, c.c, 1);
   for (const c of g.cans) if (!c.state && vis(c.x, c.y, 40)) drawCan(c, g);
+  if (vis(RIG.x, RIG.y, 80)) { // she sits by the south fence until somebody asks nicely; then the two trucks trade places
+    if (g.rigGlow > 0) { cx.fillStyle = `rgba(255,225,130,${.2 + g.rigGlow * .12})`; cx.beginPath(); cx.moveTo(RIG.x - 44, RIG.y - 8); cx.lineTo(RIG.x - 230, RIG.y - 60); cx.lineTo(RIG.x - 230, RIG.y + 60); cx.lineTo(RIG.x - 44, RIG.y + 8); cx.fill(); }
+    drawTruck({ x: RIG.x, y: RIG.y, a: Math.PI, t: .3, steer: 0, load: 0, f: 0 }, paint === 'gold' ? 'green' : rigFound && mode !== 'egg' ? 'gold' : 'rust', '');
+  }
   if (mode !== 'title') drawTruck(g);
   for (const p of g.people) if (vis(p.x, p.y, 40)) drawPerson(p);
   for (const b of g.bits) { cx.globalAlpha = Math.min(1, b.t * 4); cx.fillStyle = b.c; cx.fillRect(b.x - 3, b.y - 3, 6, 6); } cx.globalAlpha = 1;
@@ -657,7 +754,7 @@ function draw(dt) {
   for (const b of boxes) { const x = b.x + b.w / 2, y = b.y + b.h / 2; if (vis(x, y, Math.max(b.w, b.h) / 2 + 40)) { const qx = clamp(cam.x, b.x, b.x + b.w), qy = clamp(cam.y, b.y, b.y + b.h); items.push([dist(qx, qy, cam.x, cam.y), b, 0]); } }
   for (const p of posts) if (vis(p.x, p.y, 60)) items.push([dist(p.x, p.y, cam.x, cam.y), p, 1]);
   items.sort((a, b) => b[0] - a[0]); for (const [, o, t] of items) t ? drawTree(o) : drawBox(o);
-  if (g.tree && vis(g.tree.x, g.tree.y, 130)) drawFallen(g.tree);
+  for (const t of g.trees) if (vis(t.x, t.y, 130)) drawFallen(t);
 
   // light and weather, in screen space
   cx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -668,6 +765,12 @@ function draw(dt) {
     if (mode !== 'title') { cx.save(); cx.globalCompositeOperation = 'lighter'; cx.translate(px, py); cx.rotate(g.a); cx.scale(cam.s, cam.s); const gr = cx.createRadialGradient(44, 0, 5, 44, 0, 260); gr.addColorStop(0, `rgba(255,232,170,${.42 * g.rain})`); gr.addColorStop(1, 'rgba(255,232,170,0)'); cx.fillStyle = gr; for (const q of [-10, 10]) { cx.beginPath(); cx.moveTo(44, q); cx.lineTo(300, q * 2 - 75); cx.lineTo(300, q * 2 + 75); cx.fill(); } cx.restore(); }
     cx.strokeStyle = `rgba(205,222,240,${.42 * g.rain})`; cx.lineWidth = 1.3; cx.beginPath(); for (let k = 0; k < 150 * g.rain; k++) { const x = Math.random() * (VW + 60), y = Math.random() * VH; cx.moveTo(x, y); cx.lineTo(x - 7, y + 24); } cx.stroke();
   }
+  if (g.snow && mode !== 'title') {
+    cx.fillStyle = 'rgba(70,100,140,.13)'; cx.fillRect(0, 0, VW, VH); cx.fillStyle = '#fffffff0'; cx.beginPath();
+    for (let k = 0; k < 130; k++) { const sp = 45 + k % 7 * 14, x = ((k * 97.3 + Math.sin(g.t + k) * 18 - cam.x * cam.s * .5) % VW + VW) % VW, y = ((k * 61.7 + g.t * sp - cam.y * cam.s * .5) % VH + VH) % VH, q = 1.2 + k % 4 * .7; cx.moveTo(x + q, y); cx.arc(x, y, q, 0, 7); } cx.fill();
+  }
+  if (g.gust > 0) { const al = Math.min(1, g.gust, (2.1 - g.gust) * 3); cx.strokeStyle = `rgba(255,255,255,${.5 * al})`; cx.lineWidth = 2; cx.beginPath(); for (let k = 0; k < 26; k++) { const L = 90 + k % 5 * 40, x = ((k * 173 + g.t * 900 * g.gustDir) % (VW + 300) + VW + 300) % (VW + 300) - 150, y = (k * 0.61803 % 1) * VH; cx.moveTo(x, y); cx.quadraticCurveTo(x + L / 2, y - 9, x + L, y + 3); } cx.stroke();
+    for (let k = 0; k < 14; k++) { cx.fillStyle = ['#c8a743', '#a5583f', '#f2efe4'][k % 3]; const x = ((k * 211 + g.t * 520 * g.gustDir) % VW + VW) % VW, y = (k * .38197 % 1) * VH + Math.sin(g.t * 6 + k) * 22; cx.save(); cx.translate(x, y); cx.rotate(g.t * 9 + k); cx.fillRect(-5, -3, 10, 6); cx.restore(); } }
   if (g.flash > 0 && calm) { cx.fillStyle = `rgba(240,245,255,${g.flash * .7})`; cx.fillRect(0, 0, VW, VH); }
   cx.setTransform(s, 0, 0, s, cv.width / 2 - cam.x * s, cv.height / 2 - cam.y * s);
   if (mode === 'play') {
@@ -682,13 +785,13 @@ function drawMap() {
   const g = G; mp.setTransform(.1, 0, 0, .1, 0, 0); mp.fillStyle = '#0c3324'; mp.fillRect(0, 0, W, H); mp.fillStyle = '#5b8f77'; for (const x of SX) mp.fillRect(x - 40, 60, 80, H - 120); for (const y of SY) mp.fillRect(60, y - 40, W - 120, 80);
   for (const b of blocks) if (b.hasAlley) mp.fillRect(b.x0, b.yc - 18, b.x1 - b.x0 - (b.kind === 'shops' ? 40 : 0), 36); mp.fillStyle = '#ffc62e'; mp.fillRect(YARD.x - 40, YARD.y - 10, 250, 150); mp.fillStyle = '#5b8f77'; mp.fillRect(YARD.x + 210, 1045, 260, 60); mp.fillRect(170, 1045, 170, 60);
   mp.fillStyle = '#fff'; for (const c of g.cans) if (!c.state) { mp.beginPath(); mp.arc(c.x, c.y, 38, 0, 7); mp.fill(); }
-  if (g.tree) { mp.strokeStyle = '#ff6a55'; mp.lineWidth = 32; mp.beginPath(); const { x, y } = g.tree; mp.moveTo(x - 60, y - 60); mp.lineTo(x + 60, y + 60); mp.moveTo(x + 60, y - 60); mp.lineTo(x - 60, y + 60); mp.stroke(); }
+  for (const { x, y } of g.trees) { mp.strokeStyle = '#ff6a55'; mp.lineWidth = 32; mp.beginPath(); mp.moveTo(x - 60, y - 60); mp.lineTo(x + 60, y + 60); mp.moveTo(x + 60, y - 60); mp.lineTo(x - 60, y + 60); mp.stroke(); }
   mp.save(); mp.translate(g.x, g.y); mp.rotate(g.a); mp.fillStyle = '#ff9a2e'; mp.strokeStyle = '#000'; mp.lineWidth = 18; mp.beginPath(); mp.moveTo(100, 0); mp.lineTo(-70, -68); mp.lineTo(-70, 68); mp.closePath(); mp.stroke(); mp.fill(); mp.restore();
 }
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function hud(dt) {
   const g = G, s = Math.ceil(g.left); txt('clock', Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')); $('clock').classList.toggle('low', s <= 30);
-  txt('cans', `${g.picked} / ${g.cans.length}`); txt('hopper', `${g.load} / ${T.capacity}`); txt('damage', '$' + g.damage); $('hopperBar').style.width = g.load / T.capacity * 100 + '%'; $('hopperBar').classList.toggle('full', g.load >= T.capacity);
+  txt('cans', `${g.picked} / ${g.cans.length}`); txt('hopper', `${g.load} / ${G.cap}`); txt('damage', '$' + g.damage); $('hopperBar').style.width = g.load / G.cap * 100 + '%'; $('hopperBar').classList.toggle('full', g.load >= G.cap);
   $('bossBar').style.width = g.boss + '%'; txt('mood', g.boss >= T.turboUnlock ? 'Thrilled' : g.boss >= 55 ? 'Happy' : g.boss >= 35 ? 'OK' : g.boss >= 15 ? 'Grumpy' : 'Furious'); $('mouth').setAttribute('d', `M13 30 Q20 ${23.5 + g.boss * .13} 27 30`);
   $('turboGauge').hidden = !g.turbo; $('tTurbo').hidden = !g.turbo; $('turboBar').style.width = g.tank * 100 + '%'; $('tTurbo').style.opacity = .4 + g.tank * .6;
   radioT -= dt; if (radioT <= 0) { if (radioQ.length) { $('radioText').textContent = radioQ.shift(); $('radio').classList.add('on'); radioT = 4.4; S.radio(); } else $('radio').classList.remove('on'); }
@@ -713,13 +816,24 @@ function mute() { A.on = !A.on; store.set('gm-mute', A.on ? '0' : '1'); if (A.ct
 $('bMute').textContent = A.on ? 'Sound on' : 'Sound off';
 $('bPause').onclick = e => { e.currentTarget.blur(); pause(true); }; $('bResume').onclick = () => pause(false); $('bMute').onclick = e => { e.currentTarget.blur(); mute(); };
 function start() {
-  audioStart(); if (document.activeElement) document.activeElement.blur(); newGame(); paintGround(); mode = 'play'; cam.x = G.x; cam.y = G.y; last = 0;
-  for (const id of ['title', 'results', 'paused']) $(id).hidden = true; $('hud').hidden = false;
-  say(`Morning, ${driver || 'rookie'}. 22 cans, five minutes. Follow the white arrow, stop next to each one.`);
+  audioStart(); if (document.activeElement) document.activeElement.blur(); weekBefore = JSON.stringify(week); newGame(); snowy = !!G.day.snow; paintGround(); mode = 'play'; cam.x = G.x; cam.y = G.y; last = 0; show(null);
+  say(`Morning, ${driver || 'rookie'}. ${G.cans.length} cans. ${G.day.hello}`);
 }
-$('startForm').addEventListener('submit', e => { e.preventDefault(); driver = $('name').value.trim(); store.set('gm-name', driver); start(); });
-$('bAgain').onclick = start; $('name').value = driver;
-if (store.get('gm-best')) $('best').textContent = 'Best day so far: ' + money(+store.get('gm-best'));
+function titleCard() {
+  const going = week.day > 0 || week.n > 1; $('bNew').hidden = !going;
+  $('bStart').textContent = week.day >= DAYS.length ? 'See your week' : going ? `Back to work: ${today().name}` : 'Punch in for Monday';
+  if (store.get('gm-best')) $('best').textContent = 'Best day so far: ' + money(+store.get('gm-best'));
+}
+$('startForm').addEventListener('submit', e => { e.preventDefault(); driver = $('name').value.trim(); store.set('gm-name', driver); audioStart(); week.day >= DAYS.length ? weekEnd() : week.day > 0 || week.n > 1 ? garage() : start(); });
+let sure = 0;
+$('bNew').onclick = () => { if (!sure) { sure = 1; $('bNew').textContent = 'Sure? This clears your pay and upgrades'; setTimeout(() => { sure = 0; $('bNew').textContent = 'Start over from Monday'; }, 4000); return; } week = freshWeek(); saveWeek(); titleCard(); };
+$('bNext').onclick = () => week.day >= DAYS.length ? weekEnd() : garage();
+$('bAgain').onclick = () => { week = JSON.parse(weekBefore); saveWeek(); start(); };
+$('bGo').onclick = start;
+$('bPaint').onclick = () => { paint = paint === 'gold' ? 'green' : 'gold'; store.set('gm-paint', paint); garage(); };
+$('bWeek').onclick = () => { week = { ...week, n: week.n + 1, day: 0, log: [] }; saveWeek(); garage(); };
+$('bEgg').onclick = () => { show(null); mode = 'play'; last = 0; say("Is that... the OLD RIG? Haven't heard that horn in years. Go on, take her out.", true); };
+$('name').value = driver; titleCard();
 
 // ---------- Main loop ----------
 let last = 0, acc = 0; const DT = 1 / 60;

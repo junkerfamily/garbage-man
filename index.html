@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>The Garbage Man</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="view" aria-label="Game view: your truck seen from above"></canvas>
@@ -55,16 +55,18 @@
 <main id="title" class="screen">
   <form class="card" id="startForm">
     <h1>The Garbage Man</h1>
-    <p class="lede">22 cans. Five minutes. How hard can it be?</p>
+    <p class="lede">Five days, one truck. How hard can it be?</p>
     <label for="name">Whose name goes on the truck?</label>
     <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Driver">
     <ul class="how">
       <li>Pull up beside a can and <b>stop</b>. The crew does the rest.</li>
-      <li>The hopper holds 12. Empty it back at the yard.</li>
+      <li>When the hopper fills up, dump it back at the yard.</li>
+      <li>Spend your pay in the garage between shifts.</li>
       <li>Keep Sal happy and he'll turn on your turbo.</li>
     </ul>
     <p class="keys"><kbd>↑</kbd> gas <kbd>↓</kbd> brake, reverse <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> horn <kbd>Shift</kbd> turbo</p>
-    <button class="punch" type="submit">Punch in</button>
+    <button class="punch" type="submit" id="bStart">Punch in for Monday</button>
+    <button class="plain" type="button" id="bNew" hidden>Start over from Monday</button>
     <p id="best"></p>
   </form>
 </main>
@@ -77,9 +79,38 @@
     <h2 id="rHead"></h2>
     <p id="rQuote" class="lede"></p>
     <table id="rTable"></table>
-    <button class="punch" id="bAgain" type="button">Run it again</button>
+    <button class="punch" id="bNext" type="button">Take it to the garage</button>
+    <button class="plain" id="bAgain" type="button">Redo this day</button>
   </div>
 </div>
-<script src="game.js"></script>
+
+<div id="garage" class="screen" hidden>
+  <div class="card">
+    <div class="bank"><h2>The garage</h2><b id="gBank">$0</b></div>
+    <ul id="gItems"></ul>
+    <div id="gPaint" hidden><button class="plain" id="bPaint" type="button"></button></div>
+    <h3 id="gDay"></h3><p id="gNote"></p>
+    <button class="punch" id="bGo" type="button">Punch in</button>
+  </div>
+</div>
+
+<div id="weekEnd" class="screen" hidden>
+  <div class="card">
+    <h2 id="wHead"></h2><p id="wQuote" class="lede"></p>
+    <table id="wTable"></table>
+    <button class="punch" id="bWeek" type="button">Sign on for another week</button>
+    <p class="fine">You keep the truck, your upgrades and your savings. Sal adds more cans.</p>
+  </div>
+</div>
+
+<div id="egg" class="screen" hidden>
+  <div class="card gold">
+    <h2>She still runs.</h2>
+    <p class="lede">Nobody has turned that key in years. Three honks and she turned right over.</p>
+    <p class="dedication">For the garbage man who always said somebody should make a game about this.</p>
+    <button class="punch" id="bEgg" type="button">Take her out</button>
+  </div>
+</div>
+<script src="game.js?v=3"></script>
 </body>
 </html>
