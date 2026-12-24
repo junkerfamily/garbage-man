@@ -46,6 +46,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline
 .pad .gas{height:112px;width:88px;border-radius:26px;background:#14513acc;font-size:22px}
 .pad .brake{height:88px;border-radius:26px;background:#8e2c21cc}
 .pad .small{width:72px;height:56px;border-radius:20px}
+#tTurbo[hidden]{display:block!important;visibility:hidden} /* hold its place so Gas and Brake never move */
 .pad #tTurbo{background:#c96a08e0}
 .pad svg{width:46px;fill:none;stroke:currentColor;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 
