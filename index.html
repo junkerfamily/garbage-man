@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>The Garbage Man</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Game view: your truck seen from above"></canvas>
+
+<div id="hud" hidden>
+  <section class="plate" id="shift">
+    <div id="clock">5:00</div>
+    <div class="row"><span>Cans</span><b id="cans">0 / 22</b></div>
+    <div class="row"><span>Hopper</span><b id="hopper">0 / 12</b></div>
+    <div class="bar"><i id="hopperBar"></i></div>
+    <div class="row"><span>Damage</span><b id="damage">$0</b></div>
+  </section>
+
+  <section id="radio" role="status" aria-live="polite"><b>Sal, dispatch</b><span id="radioText"></span></section>
+
+  <section class="plate" id="right">
+    <canvas id="map" width="260" height="215" aria-label="Map of the route"></canvas>
+    <div id="boss">
+      <svg viewBox="0 0 40 40" width="34" height="34" aria-hidden="true">
+        <circle cx="20" cy="22" r="15" fill="#e9b98f"/>
+        <path d="M4 17a16 14 0 0 1 32 0z" fill="#f28c1e"/><rect x="2" y="15" width="36" height="4" rx="2" fill="#d97610"/>
+        <circle cx="14" cy="23" r="1.8" fill="#222"/><circle cx="26" cy="23" r="1.8" fill="#222"/>
+        <path id="mouth" d="M13 30 Q20 30 27 30" stroke="#222" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </svg>
+      <div class="grow"><div class="row"><span>Boss</span><b id="mood">OK</b></div>
+      <div class="bar"><i id="bossBar"></i><em id="bossMark" title="Turbo unlocks here"></em></div></div>
+    </div>
+  </section>
+
+  <div id="turboGauge" hidden><span>Turbo</span><div class="bar"><i id="turboBar"></i></div></div>
+  <div id="tools"><button id="bPause" type="button">Pause</button><button id="bMute" type="button">Sound on</button></div>
+
+  <div id="touch">
+    <div class="pad left">
+      <button type="button" data-k="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+      <button type="button" data-k="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></svg></button>
+    </div>
+    <div class="pad rightpad">
+      <button type="button" class="small" data-k="horn">Horn</button>
+      <button type="button" class="small" data-k="turbo" id="tTurbo" hidden>Turbo</button>
+      <button type="button" class="brake" data-k="down">Brake<br>Reverse</button>
+      <button type="button" class="gas" data-k="up">Gas</button>
+    </div>
+  </div>
+</div>
+
+<main id="title" class="screen">
+  <form class="card" id="startForm">
+    <h1>The Garbage Man</h1>
+    <p class="lede">22 cans. Five minutes. How hard can it be?</p>
+    <label for="name">Whose name goes on the truck?</label>
+    <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Driver">
+    <ul class="how">
+      <li>Pull up beside a can and <b>stop</b>. The crew does the rest.</li>
+      <li>The hopper holds 12. Empty it back at the yard.</li>
+      <li>Keep Sal happy and he'll turn on your turbo.</li>
+    </ul>
+    <p class="keys"><kbd>↑</kbd> gas <kbd>↓</kbd> brake, reverse <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> horn <kbd>Shift</kbd> turbo</p>
+    <button class="punch" type="submit">Punch in</button>
+    <p id="best"></p>
+  </form>
+</main>
+
+<div id="paused" class="screen" hidden><div class="card slim"><h2>Coffee break</h2><p>The clock is stopped.</p><button class="punch" id="bResume" type="button">Back to work</button></div></div>
+
+<div id="results" class="screen" hidden>
+  <div class="card">
+    <div id="stamp"></div>
+    <h2 id="rHead"></h2>
+    <p id="rQuote" class="lede"></p>
+    <table id="rTable"></table>
+    <button class="punch" id="bAgain" type="button">Run it again</button>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
