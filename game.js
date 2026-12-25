@@ -304,7 +304,7 @@ function newGame() {
     cans: spotsFor(day).map(i => canSpots[i]).map((c, i) => ({ ...c, state: 0, p: 0, a: 0, raccoon: i === 10, dx: 0, dy: 0 })),
     people: [], bubbles: [], bits: [], trees: [], robeAt: [4, 12, 18], kidAt: T.kidFirst, lady: null,
     cars: [[1, 0], [2, 0], [0, 2], [1, 2], [1, 1]].slice(0, day.cars).map(([i, j], k) => ({ b: blk(i, j), s: k * 517 + 200, x: 0, y: 0, a: null, v: 0, c: CARS[(k * 3 + 1) % 7], stuck: 0 })),
-    said: {}, navT: 0, route: null,
+    said: {}, navT: 0, route: null, plan: null,
   };
   G.lady = { type: 'lady', spot: 0, dir: 1, state: 'wait', x: 0, y: 0, wait: 0, stop: 0, phase: 0 }; placeLady();
   G.people.push(G.lady); radioQ.length = 0; radioT = 0; $('radio').classList.remove('on');
@@ -431,7 +431,7 @@ function step(dt) {
   } else g.dumping = 0;
 
   weather(dt); people(dt, speed); traffic(dt);
-  g.navT -= dt; if (g.navT <= 0) { g.navT = .12; g.route = navigate(); }
+  g.navT -= dt; if (g.navT <= 0) { g.navT = .12; g.route = guide(); }
 
   for (const b of g.bubbles) b.t -= dt; g.bubbles = g.bubbles.filter(b => b.t > 0);
   for (const b of g.bits) { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; } g.bits = g.bits.filter(b => b.t > 0);
@@ -561,18 +561,21 @@ function graph(trees) {
   for (const b of blocks) if (b.hasAlley || b.kind === 'yard') seg(SX[b.i], b.yc, b.kind === 'shops' ? b.x1 - 85 : SX[b.i + 1], b.yc);
   return { nodes, segs };
 }
+// In somebody's yard, or on the sidewalk beside it, the alley is on the other side of a fence.
+const offAlley = (x, y) => blocks.find(b => x > b.x0 - 55 && x < b.x1 + 55 && y > b.y0 && y < b.y1 && Math.abs(y - b.yc) > ALLEY + 8 && b.kind !== 'yard');
 function project(gr, x, y, truck) {
   let best = null, bd = 1e9;
-  const yard = truck && blocks.find(b => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1 && Math.abs(y - b.yc) > ALLEY + 8 && b.kind !== 'yard'); // in somebody's yard, the alley is behind a fence
+  const yard = truck && offAlley(x, y);
   gr.segs.forEach(([a, b], i) => { const A = gr.nodes[a], B = gr.nodes[b]; if (yard && A.y === yard.yc && B.y === yard.yc) return; const qx = clamp(x, Math.min(A.x, B.x), Math.max(A.x, B.x)), qy = clamp(y, Math.min(A.y, B.y), Math.max(A.y, B.y)), d = dist(x, y, qx, qy); if (d < bd) { bd = d; best = { x: qx, y: qy, i }; } });
   return best;
 }
 let gCache = null, gTree;
-function navigate() {
+// Works out the best route from here. guide() below decides when a new one is needed.
+function plan() {
   const g = G; if (!gCache || gTree !== g.trees) { gCache = graph(g.trees); gTree = g.trees; }
   const gr = gCache, N = gr.nodes, open = g.cans.filter(c => !c.state), yard = !!g.load && (g.load >= G.cap || !open.length);
   const goals = yard ? [{ x: YARD.x + YARD.w / 2, y: YARD.y + YARD.h / 2 }] : open; if (!goals.length) return null;
-  const st = project(gr, g.x, g.y, true), c = Math.cos(g.a), s = Math.sin(g.a), behind = (x, y) => (x - g.x) * c + (y - g.y) * s < -30 ? 260 : 0; // turning a truck around costs time
+  const st = project(gr, g.x, g.y, true), c = Math.cos(g.a), s = Math.sin(g.a), behind = (x, y) => (x - g.x) * c + (y - g.y) * s < -30 ? 450 : 0; // turning a truck around costs time
   const D = N.map(() => 1e9), prev = N.map(() => -1), done = new Set();
   const deadEnd = n => gr.segs.filter(q => q.includes(n)).length < 2; // no use driving on to a wall or a trunk to turn around
   for (const n of gr.segs[st.i]) if (!deadEnd(n)) D[n] = dist(st.x, st.y, N[n].x, N[n].y) + behind(N[n].x, N[n].y);
@@ -585,11 +588,32 @@ function navigate() {
     if (!best || d < best.d) best = { d, via, e, t };
   }
   const path = [best.e]; for (let n = best.via; n >= 0; n = prev[n]) path.unshift(N[n]); path.unshift(st);
-  let aim = best.t, left = 170; // aim a little way down the path
-  for (let i = 1; i < path.length; i++) { const L = dist(path[i - 1].x, path[i - 1].y, path[i].x, path[i].y); if (left < L) { const k = left / L; aim = { x: lerp(path[i - 1].x, path[i].x, k), y: lerp(path[i - 1].y, path[i].y, k) }; break; } left -= L; }
-  return { aim, path, goal: best.t, stopAt: best.e, d: best.d, yard };
+  const way = path.filter((p, i) => !i || dist(p.x, p.y, path[i - 1].x, path[i - 1].y) > 1); if (way.length < 2) way.push({ ...way[0] });
+  return { way, at: 0, goal: best.t, gx: best.t.x, gy: best.t.y, yard, trees: g.trees, off: Math.max(125, dist(st.x, st.y, g.x, g.y) + 75) };
 }
-
+// Sticks with one route, like a good GPS, until the job is done or the driver has clearly gone another way.
+function guide() {
+  const g = G, yard = !!g.load && (g.load >= g.cap || g.cans.every(c => c.state)); let r = g.plan;
+  const along = () => { // nearest point on the route, close to where we were a moment ago
+    const lot = offAlley(g.x, g.y); let s0 = 0, best = null; r.way.forEach((b, i) => { if (!i) return; const a = r.way[i - 1], L = dist(a.x, a.y, b.x, b.y) || 1, t = clamp(((g.x - a.x) * (b.x - a.x) + (g.y - a.y) * (b.y - a.y)) / L, 0, L); const s1 = s0 + t; if (s1 > r.at - 70 && s1 < r.at + 260 && !(lot && a.y === lot.yc && b.y === lot.yc)) { const x = lerp(a.x, b.x, t / L), y = lerp(a.y, b.y, t / L), d = dist(x, y, g.x, g.y); if (!best || d < best.d - .5) best = { d, s: s1, x, y, i }; } s0 += L; });
+    return best;
+  };
+  let p = null;
+  const stale = !r || r.yard !== yard || r.trees !== g.trees || (!yard && (r.goal.state || dist(r.goal.x, r.goal.y, r.gx, r.gy) > 80));
+  if (!stale) { p = along(); const e = r.way[r.way.length - 1], q = r.way[r.way.length - 2], L = dist(q.x, q.y, e.x, e.y) || 1, past = ((g.x - e.x) * (e.x - q.x) + (g.y - e.y) * (e.y - q.y)) / L; if (!p || p.d > r.off || (L > 1 && p.i === r.way.length - 1 && past > 125)) p = null; }
+  if (!p) { r = g.plan = plan(); if (!r) return null; p = along() || { d: dist(r.way[0].x, r.way[0].y, g.x, g.y), s: 0, ...r.way[0], i: 1 }; r.at = 0; }
+  if (p.d < 60) r.off = 125; r.at = Math.max(r.at, p.s);
+  const path = [{ x: p.x, y: p.y }, ...r.way.slice(p.i)], end = path[path.length - 1], c = Math.cos(g.a), s = Math.sin(g.a);
+  let aim = r.goal, left = 150, d = 0, turn = null, head = null;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], L = dist(a.x, a.y, b.x, b.y); if (L < 1) continue; const h = Math.atan2(b.y - a.y, b.x - a.x);
+    if (head === null) head = h; else if (!turn && Math.abs(angDiff(h, head)) > .5) { const v = Math.abs(Math.sin(h)) > .7, st = v ? VN[SX.findIndex(q => Math.abs(q - a.x) < 5)] : HN[SY.findIndex(q => Math.abs(q - a.y) < 5)]; turn = { d, h, to: st ? 'on ' + st : r.yard && i === path.length - 1 ? 'into the yard' : 'into the alley' }; }
+    if (left !== null) { if (left < L) { aim = { x: lerp(a.x, b.x, left / L), y: lerp(a.y, b.y, left / L) }; left = null; } else left -= L; } d += L;
+  }
+  if (head === null) head = Math.atan2(r.goal.y - g.y, r.goal.x - g.x);
+  const around = d > 90 && Math.cos(head - g.a) < -.6 && !(turn && turn.d < 100); // the route is behind the truck
+  return { aim, path, goal: r.goal, stopAt: end, d, yard: r.yard, turn, head, around, inAlley: blocks.some(b => b.hasAlley && g.x > b.x0 && g.x < b.x1 && Math.abs(g.y - b.yc) < ALLEY + 8), lost: p.d > 100 };
+}
 // ---------- End of shift ----------
 function finish() {
   const g = G; mode = 'over'; const all = g.dumped >= g.cans.length, n = g.cans.length;
@@ -773,6 +797,7 @@ function draw(dt) {
   if (g.flash > 0 && calm) { cx.fillStyle = `rgba(240,245,255,${g.flash * .7})`; cx.fillRect(0, 0, VW, VH); }
   cx.setTransform(s, 0, 0, s, cv.width / 2 - cam.x * s, cv.height / 2 - cam.y * s);
   if (mode === 'play') {
+    if (g.route) for (const q of trail(g.route)) { cx.save(); cx.translate(q.x, q.y); cx.rotate(q.a); cx.globalAlpha = q.k * .8; cx.strokeStyle = g.route.yard ? '#ffc62e' : '#fff'; cx.lineWidth = 5; cx.lineCap = cx.lineJoin = 'round'; cx.beginPath(); cx.moveTo(-6, -10); cx.lineTo(5, 0); cx.lineTo(-6, 10); cx.stroke(); cx.restore(); }
     const t = target(); if (t) { const a = Math.atan2(t.y - g.y, t.x - g.x), d = dist(t.x, t.y, g.x, g.y); if (d > 120) { const R = 84 + Math.sin(g.t * 6) * 4; cx.save(); cx.translate(g.x + Math.cos(a) * R, g.y + Math.sin(a) * R); cx.rotate(a); cx.fillStyle = t.yard ? '#ffc62e' : '#fff'; cx.strokeStyle = '#1d2320'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(19, 0); cx.lineTo(-9, -13); cx.lineTo(-3, 0); cx.lineTo(-9, 13); cx.closePath(); cx.stroke(); cx.fill(); cx.restore(); } }
   }
   for (const b of g.bubbles) drawBubble(b);
@@ -780,6 +805,17 @@ function draw(dt) {
 function drawGust(g, dir) { // streaks and leaves, in screen space
   const al = Math.min(1, g.gust, (2.1 - g.gust) * 3); cx.strokeStyle = `rgba(255,255,255,${.5 * al})`; cx.lineWidth = 2; cx.beginPath(); for (let k = 0; k < 26; k++) { const L = 90 + k % 5 * 40, x = ((k * 173 + g.t * 900 * dir) % (VW + 300) + VW + 300) % (VW + 300) - 150, y = (k * 0.61803 % 1) * VH; cx.moveTo(x, y); cx.quadraticCurveTo(x + L / 2, y - 9, x + L, y + 3); } cx.stroke();
     for (let k = 0; k < 14; k++) { cx.fillStyle = ['#c8a743', '#a5583f', '#f2efe4'][k % 3]; const x = ((k * 211 + g.t * 520 * dir) % VW + VW) % VW, y = (k * .38197 % 1) * VH + Math.sin(g.t * 6 + k) * 22; cx.save(); cx.translate(x, y); cx.rotate(g.t * 9 + k); cx.fillRect(-5, -3, 10, 6); cx.restore(); }
+}
+// Chevrons on the road along the route, in the right-hand lane.
+function trail(r) {
+  const out = [], P2 = r.path; let s0 = 0; const total = r.d;
+  for (let i = 1; i < P2.length && s0 < 620; i++) {
+    const a = P2[i - 1], b = P2[i], L = dist(a.x, a.y, b.x, b.y); if (L < 1) continue; const h = Math.atan2(b.y - a.y, b.x - a.x), c = Math.cos(h), s = Math.sin(h), last = i === P2.length - 1;
+    const off = Math.abs(s) < .5 && SY.every(y => Math.abs(y - a.y) > 5) ? 0 : 26; // alleys have one lane
+    for (let q = 46 - ((total - s0) % 46 ? 46 - (total - s0) % 46 : 0); q < L; q += 46) { const w = s0 + q; if (w < 70 || w > 620 || (i > 1 && q < 30) || (!last && L - q < 30)) continue; out.push({ x: a.x + c * q - s * off, y: a.y + s * q + c * off, a: h, k: Math.min(1, (620 - w) / 200) }); }
+    s0 += L;
+  }
+  return out;
 }
 function target() { const r = G.route; return r && { ...r.aim, yard: r.yard }; }
 

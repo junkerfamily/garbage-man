@@ -236,15 +236,17 @@ window.makeView3D = THREE => {
     const w = h * .66;
     mirror.forEach((m, i) => { const x = i ? VW - Math.max(inset, h < 121 && inset > 100 ? VW - Rr.left + 12 : 0) - w / 2 : inset + w / 2, y = y0 + h / 2, d = 18, u = U(d), g = new THREE.Group(), f = box3((w + 12) * u, (h + 12) * u, .5, gold ? '#caa24a' : '#17191a'); f.position.z = -.3; g.add(f, new THREE.Mesh(flipped(w * u, h * u), mats[i])); put(g, x, y, d); m.cam.aspect = w / h; m.cam.updateProjectionMatrix(); });
     const mw = Math.min(370, VW * .5, VH * .52), mh = mw * .6, mu = U(12); monitor = new THREE.Group(); const mf = box3((mw + 16) * mu, (mh + 16) * mu, .4, '#17191a'); mf.position.z = -.25; const lb = sign('REAR CAMERA', 84 * mu, 15 * mu, '#17191a', '#ffc36b', true); lb.position.set(-(mw / 2 - 46) * mu, (mh / 2 - 11) * mu, .02); monitor.add(mf, new THREE.Mesh(flipped(mw * mu, mh * mu), mats[2]), lb); put(monitor, VW / 2, Math.min(top - mh / 2 + 24, VH - mh / 2 - 12), 12);
-    const as = clamp(VH * .1, 42, 84), ah = new THREE.Group(); arrow = new THREE.Mesh(arrowGeo, arrowMat); ah.add(arrow); ah.rotation.x = .62; ah.scale.setScalar(as * U(20) / 20); put(ah, VW / 2, tall ? (VW <= 760 ? 310 : VH * .22) : Math.max(VH * .22, touch ? 172 : 128), 20);
+    const as = clamp(VH * .1, 42, 84), ah = new THREE.Group(); arrow = new THREE.Mesh(arrowGeo, arrowMat); ah.add(arrow); ah.rotation.x = .62; ah.scale.setScalar(as * U(20) / 20); arrowY = tall ? (VW <= 760 ? 310 : VH * .22) : Math.max(VH * .22, touch ? 172 : 128); arrowY += as * .75; put(ah, VW / 2, arrowY - as * .75, 20);
   }
 
   // ---------- Per-frame ----------
   let cur = null, own = null, ownKey = '', rig = null, rigKey = '', cans = [], cars = []; const folk = new Map(), downed = new Map(), wet = [];
   const N = 150, bitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 2.4, 3.4), new THREE.MeshLambertMaterial(), N); bitMesh.frustumCulled = false; bitMesh.setColorAt(0, C('#fff')); world.add(bitMesh);
   const TN = 260, tracks = new THREE.InstancedMesh(new THREE.PlaneGeometry(7, 7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4a3b22', transparent: true, opacity: .45, depthWrite: false }), TN); tracks.frustumCulled = false; tracks.count = 0; world.add(tracks); let trackN = 0;
+  const chevGeo = (() => { const b = new Build(); for (const s of [-1, 1]) b.quad([-7, s * 11, 0], [-1, s * 11, 0], [9, 0, 0], [3, 0, 0], '#ffffff'); return b.mesh().geometry; })();
+  const chevs = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false }), 24); chevs.frustumCulled = false; world.add(chevs);
   const dumpPin = new THREE.Mesh(pinGeo, pinMat.near); dumpPin.scale.setScalar(3.4); world.add(dumpPin);
-  const obj = new THREE.Object3D(), v3 = new THREE.Vector3(); let tick = 0, slow = 0, lean = 0, bob = 0, lastF = 0, mirN = 0;
+  const obj = new THREE.Object3D(), v3 = new THREE.Vector3(); let tick = 0, slow = 0, lean = 0, bob = 0, lastF = 0, mirN = 0, arrowA = 0, arrowY = 0;
   function reset(g) {
     cur = g; if (townSnow !== snowy) buildTown(); groundTex.needsUpdate = true; tracks.count = trackN = 0; wet.length = 0; for (const p of posts3) { p.fall = 0; p.rotation.set(0, 0, 0); }
     for (const m of [...folk.values(), ...downed.values()]) free(m); folk.clear(); downed.clear(); for (const m of [...cans, ...cars]) m.removeFromParent();
@@ -268,6 +270,7 @@ window.makeView3D = THREE => {
     const nb = Math.min(N, g.bits.length); bitMesh.count = nb; for (let i = 0; i < nb; i++) { const b = g.bits[i]; obj.position.set(b.x, 5 + b.t * 26, b.y); obj.rotation.set(b.t * 9 + i, i, b.t * 6); obj.updateMatrix(); bitMesh.setMatrixAt(i, obj.matrix); bitMesh.setColorAt(i, colour(b.c)); } bitMesh.instanceMatrix.needsUpdate = true; bitMesh.instanceColor.needsUpdate = true;
     if (mode === 'play' && onLawn(g.x, g.y) && Math.abs(g.f) > 20) { const c = Math.cos(g.a), s = Math.sin(g.a); obj.rotation.set(0, -g.a, 0); for (const q of [-13, 13]) { obj.position.set(g.x - c * 28 - s * q, .5, g.y - s * 28 + c * q); obj.updateMatrix(); tracks.setMatrixAt(trackN++ % TN, obj.matrix); } tracks.count = Math.min(TN, trackN); tracks.instanceMatrix.needsUpdate = true; }
     for (const p of posts3) { if (!p.fall && truckGap(p.position.x, p.position.z) < 19) { p.fall = .01; p.dir = g.a; S.can(); } if (p.fall && p.fall < 1) { p.fall = Math.min(1, p.fall + dt * 3); p.setRotationFromAxisAngle(v3.set(Math.sin(p.dir), 0, -Math.cos(p.dir)), p.fall * 1.5); } }
+    const way = mode === 'play' && g.route ? trail(g.route).slice(0, 24) : []; chevs.count = way.length; way.forEach((q, i) => { obj.position.set(q.x, .9, q.y); obj.rotation.set(0, -q.a, 0); obj.scale.setScalar(.45 + .55 * q.k); obj.updateMatrix(); chevs.setMatrixAt(i, obj.matrix); }); obj.scale.setScalar(1); chevs.instanceMatrix.needsUpdate = true; if (g.route) chevs.material.color.set(g.route.yard ? '#ffc62e' : '#ffffff');
     const r = g.route; dumpPin.visible = !!(r && r.yard) && !g.dumping; if (dumpPin.visible) dumpPin.position.set(YARD.x + YARD.w / 2, 46 + Math.sin(g.t * 4) * 5, YARD.y + YARD.h / 2);
   }
   function dashboard(g) {
@@ -286,6 +289,8 @@ window.makeView3D = THREE => {
     if (wet.length) { cx.fillStyle = g.snow ? '#ffffffb0' : '#d6e6f45c'; cx.beginPath(); for (const d of wet) { cx.moveTo(d.x + d.r, d.y); cx.arc(d.x, d.y, d.r, 0, 7); } cx.fill(); }
     if (g.gust > 0) { const across = -g.gustDir * Math.sin(g.a); drawGust(g, Math.abs(across) < .2 ? g.gustDir : Math.sign(across)); }
     if (g.flash > 0 && !calm.matches) { cx.fillStyle = `rgba(240,245,255,${g.flash * .6})`; cx.fillRect(0, 0, VW, VH); }
+    const r = mode === 'play' && !g.near && !g.dumping && g.route, t = r && r.turn, words = !r || r.lost ? '' : r.around ? (r.inAlley ? 'Back out' : 'Turn around when you can') : t && t.d < 330 ? `${Math.sin(t.h - g.a) > 0 ? 'Right' : 'Left'} ${t.to}` : '';
+    if (words) { cx.font = '700 22px "Avenir Next Condensed","Arial Narrow",sans-serif'; const w = cx.measureText(words).width + 24; cx.fillStyle = '#14513a'; rr(VW / 2 - w / 2, arrowY - 4, w, 34, 7); cx.fill(); cx.strokeStyle = '#e8efe6'; cx.lineWidth = 1.5; rr(VW / 2 - w / 2 + 3, arrowY - 1, w - 6, 28, 5); cx.stroke(); cx.fillStyle = '#fff'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(words, VW / 2, arrowY + 14); }
     let stack = 0; for (const b of g.bubbles) { let p; const close = dist(b.x, b.y, g.x, g.y) < 62; if (close) p = [VW / 2, dashTop - 24 - 40 * stack++]; else { const far = dist(b.x, b.y, g.x, g.y); if (far > 700) continue; p = onScreen(b.x, b.y, 30); }
       cx.font = `700 ${Math.max(17, 17 / cam.s)}px "Avenir Next Condensed","Arial Narrow",sans-serif`; const half = cx.measureText(b.text).width / 2 + 16; drawBubble({ ...b, x: clamp(p[0], half, VW - half), y: clamp(p[1], VH * .3, dashTop + 6) }); }
   }
@@ -307,7 +312,10 @@ window.makeView3D = THREE => {
     dome.position.set(eye.position.x, 0, eye.position.z); clouds.position.set(eye.position.x * .9, 0, eye.position.z * .9); fallOut(g);
     const c = Math.cos(g.a), s = Math.sin(g.a); beam.position.set(g.x + c * 46, 20, g.y + s * 46); beam.target.position.set(g.x + c * 230, 0, g.y + s * 230); beam.intensity = g.rain * 3.2;
     const fl = still ? 0 : g.flash * 3; sun.intensity = lerp(snowy ? 1.7 : 2.4, .7, g.rain) + fl; sky.intensity = lerp(snowy ? 2.1 : 1.9, 1.25, g.rain) + fl;
-    wheel.rotation.z = -g.steer * 3.4; const r = mode === 'play' && target(); arrow.parent.visible = !!r && dist(r.x, r.y, g.x, g.y) > 90; if (r) { arrow.rotation.y = -(Math.atan2(r.y - g.y, r.x - g.x) - g.a); arrowMat.color.set(r.yard ? '#ffc62e' : '#ffffff'); }
+    wheel.rotation.z = -g.steer * 3.4; const r = mode === 'play' && g.route; arrow.parent.visible = !!r && (r.d > 60 || r.lost);
+    if (r) { // straight on until the turn is close, then a clear left or right
+      const soon = r.turn && r.turn.d < 90 + Math.abs(g.f) * 1.1, way = r.lost ? Math.atan2(r.aim.y - g.y, r.aim.x - g.x) : soon && !r.around ? r.turn.h : r.head, a = angDiff(way, g.a); arrowA += angDiff(a, arrowA) * (1 - Math.exp(-9 * dt)); arrow.rotation.y = -arrowA; arrowMat.color.set(r.yard ? '#ffc62e' : '#ffffff');
+    }
     dashboard(g); monitor.visible = mode === 'play' && (g.f < -4 || (!!key.down && g.f < 6)); world.updateMatrixWorld();
     const wetL = lines.visible, wetF = flakes.visible; lines.visible = flakes.visible = false;
     if (monitor.visible && tick % 3) { look(rearCam, g, -49, 0, 37, Math.PI, -.42); shoot(rearRT, rearCam); }
