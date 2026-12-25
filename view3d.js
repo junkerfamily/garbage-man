@@ -255,9 +255,9 @@ window.makeView3D = THREE => {
   }
   function sync(g, dt) {
     if (g !== cur || townSnow !== snowy) reset(g);
-    const label = driver || 'SANITATION', k = paint + label; if (k !== ownKey) { if (own) free(own); own = truckMesh(paint, label); own.traverse(o => o.layers.set(1)); world.add(own); ownKey = k; }
+    const label = nameOn(paint), k = paint + label; if (k !== ownKey) { if (own) free(own); own = truckMesh(paint, label); own.traverse(o => o.layers.set(1)); world.add(own); ownKey = k; }
     own.position.set(g.x, 0, g.y); own.rotation.y = -g.a;
-    const rk = paint === 'gold' ? 'green' : rigFound && mode !== 'egg' ? 'gold' : 'rust'; if (rk !== rigKey) { if (rig) free(rig); rig = truckMesh(rk, ''); rig.position.set(RIG.x, 0, RIG.y); rig.rotation.y = Math.PI; world.add(rig); rigKey = rk; } rig.position.y = g.rigGlow > 0 ? Math.abs(Math.sin(g.t * 34)) * .5 : 0;
+    const rk = rigSkin(); if (rk !== rigKey) { if (rig) free(rig); rig = truckMesh(rk, rk === 'gold' ? nameOn('gold') : ''); rig.position.set(RIG.x, 0, RIG.y); rig.rotation.y = Math.PI; world.add(rig); rigKey = rk; } rig.position.y = g.rigGlow > 0 ? Math.abs(Math.sin(g.t * 34)) * .5 : 0;
     g.cans.forEach((c, i) => { const q = cans[i], p = q.p, d = dist(c.x, c.y, g.x, g.y), hid = g.snow && !c.tipped && d > 210; q.visible = !c.state && !(hid && d > 330); if (!q.visible) return;
       q.position.set(c.x, 0, c.y); p.mound.visible = !!hid; p.can.visible = !hid; p.spill.visible = !!c.tipped; p.can.position.y = c.tipped ? 7 : c.p * 22; p.can.rotation.set(0, 0, c.tipped ? 1.45 : c.p * -.7); q.rotation.y = c.tipped ? -c.a : 0;
       p.pin.visible = d < 900 && !(hid && d > 330) && !c.p; p.pin.material = g.near === c ? pinMat.near : pinMat.far; p.pin.position.y = 29 + Math.sin(g.t * 5 + c.x) * 2.5; p.pin.scale.setScalar(clamp(d / 260, .75, 1.9)); });

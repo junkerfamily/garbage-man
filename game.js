@@ -694,7 +694,8 @@ function drawCar(x, y, a, c, moving, dent) {
   cx.restore();
 }
 const PAINT = { green: ['#1f5a38', '#2f8a55', '#3ea368', '#22683f', '#f3f0e6'], gold: ['#7a5310', '#d39a1e', '#f0c04a', '#9a6c12', '#fff6da'], rust: ['#4d4038', '#7d6a58', '#927c66', '#5a4a3d', '#b5a893'] };
-function drawTruck(g, skin = paint, label = driver || 'SANITATION') {
+const nameOn = skin => skin === 'gold' ? 'Randy' : driver || 'SANITATION'; // the gold rig is Randy's, whoever is driving
+function drawTruck(g, skin = paint, label = nameOn(skin)) {
   const [cHop, cBody, cTop, cLine, cCab] = PAINT[skin];
   cx.save(); cx.translate(g.x, g.y); cx.fillStyle = '#0d152850'; cx.save(); cx.translate(11, 13); cx.rotate(g.a); rr(-45, -17, 90, 34, 5); cx.fill(); cx.restore();
   cx.rotate(g.a); const jig = g.working ? Math.sin(g.t * 60) * .7 : 0; cx.translate(0, jig);
@@ -716,6 +717,7 @@ function drawTruck(g, skin = paint, label = driver || 'SANITATION') {
   if (g.boosting) for (const s of [-1, 1]) { const L = 18 + Math.random() * 16; cx.fillStyle = '#ff9a2e'; cx.beginPath(); cx.moveTo(-48, s * 11 - 4); cx.lineTo(-48 - L, s * 11); cx.lineTo(-48, s * 11 + 4); cx.fill(); cx.fillStyle = '#ffe9a8'; cx.beginPath(); cx.moveTo(-48, s * 11 - 2); cx.lineTo(-48 - L * .5, s * 11); cx.lineTo(-48, s * 11 + 2); cx.fill(); }
   cx.restore();
 }
+const rigSkin = () => paint === 'gold' ? 'green' : rigFound && mode !== 'egg' ? 'gold' : 'rust'; // which truck is parked in the yard
 function drawPerson(p) {
   cx.save(); cx.translate(p.x, p.y);
   if (p.type === 'ball') { cx.fillStyle = '#0003'; cx.beginPath(); cx.arc(3, 4, 7, 0, 7); cx.fill(); cx.fillStyle = '#e23b2e'; cx.beginPath(); cx.arc(0, 0, 7, 0, 7); cx.fill(); cx.strokeStyle = '#fff'; cx.lineWidth = 2.5; cx.rotate(p.phase); cx.beginPath(); cx.moveTo(-7, 0); cx.lineTo(7, 0); cx.stroke(); cx.restore(); return; }
@@ -769,7 +771,7 @@ function draw(dt) {
   for (const c of g.cans) if (!c.state && vis(c.x, c.y, 40)) drawCan(c, g);
   if (vis(RIG.x, RIG.y, 80)) { // she sits by the south fence until somebody asks nicely; then the two trucks trade places
     if (g.rigGlow > 0) { cx.fillStyle = `rgba(255,225,130,${.2 + g.rigGlow * .12})`; cx.beginPath(); cx.moveTo(RIG.x - 44, RIG.y - 8); cx.lineTo(RIG.x - 230, RIG.y - 60); cx.lineTo(RIG.x - 230, RIG.y + 60); cx.lineTo(RIG.x - 44, RIG.y + 8); cx.fill(); }
-    drawTruck({ x: RIG.x, y: RIG.y, a: Math.PI, t: .3, steer: 0, load: 0, f: 0 }, paint === 'gold' ? 'green' : rigFound && mode !== 'egg' ? 'gold' : 'rust', '');
+    drawTruck({ x: RIG.x, y: RIG.y, a: Math.PI, t: .3, steer: 0, load: 0, f: 0 }, rigSkin(), rigSkin() === 'gold' ? nameOn('gold') : '');
   }
   if (mode !== 'title') drawTruck(g);
   for (const p of g.people) if (vis(p.x, p.y, 40)) drawPerson(p);
