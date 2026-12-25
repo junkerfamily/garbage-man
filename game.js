@@ -629,7 +629,7 @@ function weekEnd() {
 }
 function wakeRig() {
   mode = 'egg'; rigFound = true; store.set('gm-rig', '1'); store.set('gm-paint', 'gold'); Object.keys(key).forEach(k => key[k] = 0); S.tune(); mood(15);
-  bubble(RIG.x, RIG.y - 22, 'VROOM!'); draw(0);
+  bubble(RIG.x, RIG.y - 22, 'VROOM!'); render(0);
   setTimeout(() => { paint = 'gold'; G.rigGlow = 0; show('egg'); }, 1500);
 }
 const money = n => (n < 0 ? '-$' : '$') + Math.abs(n);
@@ -769,14 +769,17 @@ function draw(dt) {
     cx.fillStyle = 'rgba(70,100,140,.13)'; cx.fillRect(0, 0, VW, VH); cx.fillStyle = '#fffffff0'; cx.beginPath();
     for (let k = 0; k < 130; k++) { const sp = 45 + k % 7 * 14, x = ((k * 97.3 + Math.sin(g.t + k) * 18 - cam.x * cam.s * .5) % VW + VW) % VW, y = ((k * 61.7 + g.t * sp - cam.y * cam.s * .5) % VH + VH) % VH, q = 1.2 + k % 4 * .7; cx.moveTo(x + q, y); cx.arc(x, y, q, 0, 7); } cx.fill();
   }
-  if (g.gust > 0) { const al = Math.min(1, g.gust, (2.1 - g.gust) * 3); cx.strokeStyle = `rgba(255,255,255,${.5 * al})`; cx.lineWidth = 2; cx.beginPath(); for (let k = 0; k < 26; k++) { const L = 90 + k % 5 * 40, x = ((k * 173 + g.t * 900 * g.gustDir) % (VW + 300) + VW + 300) % (VW + 300) - 150, y = (k * 0.61803 % 1) * VH; cx.moveTo(x, y); cx.quadraticCurveTo(x + L / 2, y - 9, x + L, y + 3); } cx.stroke();
-    for (let k = 0; k < 14; k++) { cx.fillStyle = ['#c8a743', '#a5583f', '#f2efe4'][k % 3]; const x = ((k * 211 + g.t * 520 * g.gustDir) % VW + VW) % VW, y = (k * .38197 % 1) * VH + Math.sin(g.t * 6 + k) * 22; cx.save(); cx.translate(x, y); cx.rotate(g.t * 9 + k); cx.fillRect(-5, -3, 10, 6); cx.restore(); } }
+  if (g.gust > 0) drawGust(g, g.gustDir);
   if (g.flash > 0 && calm) { cx.fillStyle = `rgba(240,245,255,${g.flash * .7})`; cx.fillRect(0, 0, VW, VH); }
   cx.setTransform(s, 0, 0, s, cv.width / 2 - cam.x * s, cv.height / 2 - cam.y * s);
   if (mode === 'play') {
     const t = target(); if (t) { const a = Math.atan2(t.y - g.y, t.x - g.x), d = dist(t.x, t.y, g.x, g.y); if (d > 120) { const R = 84 + Math.sin(g.t * 6) * 4; cx.save(); cx.translate(g.x + Math.cos(a) * R, g.y + Math.sin(a) * R); cx.rotate(a); cx.fillStyle = t.yard ? '#ffc62e' : '#fff'; cx.strokeStyle = '#1d2320'; cx.lineWidth = 2.5; cx.beginPath(); cx.moveTo(19, 0); cx.lineTo(-9, -13); cx.lineTo(-3, 0); cx.lineTo(-9, 13); cx.closePath(); cx.stroke(); cx.fill(); cx.restore(); } }
   }
   for (const b of g.bubbles) drawBubble(b);
+}
+function drawGust(g, dir) { // streaks and leaves, in screen space
+  const al = Math.min(1, g.gust, (2.1 - g.gust) * 3); cx.strokeStyle = `rgba(255,255,255,${.5 * al})`; cx.lineWidth = 2; cx.beginPath(); for (let k = 0; k < 26; k++) { const L = 90 + k % 5 * 40, x = ((k * 173 + g.t * 900 * dir) % (VW + 300) + VW + 300) % (VW + 300) - 150, y = (k * 0.61803 % 1) * VH; cx.moveTo(x, y); cx.quadraticCurveTo(x + L / 2, y - 9, x + L, y + 3); } cx.stroke();
+    for (let k = 0; k < 14; k++) { cx.fillStyle = ['#c8a743', '#a5583f', '#f2efe4'][k % 3]; const x = ((k * 211 + g.t * 520 * dir) % VW + VW) % VW, y = (k * .38197 % 1) * VH + Math.sin(g.t * 6 + k) * 22; cx.save(); cx.translate(x, y); cx.rotate(g.t * 9 + k); cx.fillRect(-5, -3, 10, 6); cx.restore(); }
 }
 function target() { const r = G.route; return r && { ...r.aim, yard: r.yard }; }
 
@@ -800,7 +803,7 @@ function hud(dt) {
 
 // ---------- Input ----------
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'horn', ShiftLeft: 'turbo', ShiftRight: 'turbo' };
-addEventListener('keydown', e => { if (mode !== 'play' && mode !== 'pause') return; if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) pause(mode === 'play'); return; } if (mode === 'pause' || e.metaKey || e.ctrlKey) return; if (e.code === 'KeyM') return mute(); const k = KEYS[e.code]; if (k) { key[k] = 1; e.preventDefault(); } });
+addEventListener('keydown', e => { if (mode !== 'play' && mode !== 'pause') return; if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) pause(mode === 'play'); return; } if (mode === 'pause' || e.metaKey || e.ctrlKey) return; if (e.code === 'KeyM') return mute(); if (e.code === 'KeyV') { if (!e.repeat) swapSeat(); return; } const k = KEYS[e.code]; if (k) { key[k] = 1; e.preventDefault(); } });
 addEventListener('keyup', e => { const k = KEYS[e.code]; if (k) key[k] = 0; });
 addEventListener('blur', () => { Object.keys(key).forEach(k => key[k] = 0); });
 for (const b of document.querySelectorAll('#touch button')) {
@@ -835,12 +838,31 @@ $('bWeek').onclick = () => { week = { ...week, n: week.n + 1, day: 0, log: [] };
 $('bEgg').onclick = () => { show(null); mode = 'play'; last = 0; say("Is that... the OLD RIG? Haven't heard that horn in years. Go on, take her out.", true); };
 $('name').value = driver; titleCard();
 
+// ---------- Which seat ----------
+// The 3D view loads the first time somebody asks for it. 'seat' is what they want; view3 is ready or null.
+let seat = store.get('gm-view') === 'driver' ? 'driver' : 'above', view3 = null, loading3 = false;
+const inCab = () => seat === 'driver' && view3 && mode !== 'title';
+function render(dt) {
+  const cab = inCab(); if ($('view3').hidden === !!cab) { $('view3').hidden = !cab; if (!cab && view3) view3.hide(); }
+  cab ? view3.draw(dt) : draw(dt);
+}
+function seatLabel() { $('bView').textContent = loading3 ? 'Climbing in…' : seat === 'driver' ? 'View from above' : "Driver's seat"; document.body.classList.toggle('cab', seat === 'driver'); if (view3) view3.relayout(); }
+async function loadCab() {
+  if (view3 || loading3) return; loading3 = true; seatLabel();
+  try { const THREE = await import('./vendor/three.min.js'); view3 = makeView3D(THREE); $('view3').addEventListener('webglcontextlost', () => { seat = 'above'; seatLabel(); }); }
+  catch (e) { console.error(e); seat = 'above'; say("Can't get the driver's seat working on this device. You'll have to watch from above."); }
+  loading3 = false; seatLabel();
+}
+function swapSeat() { if (loading3) return; seat = seat === 'driver' ? 'above' : 'driver'; store.set('gm-view', seat); cam.x = G.x; cam.y = G.y; if (seat === 'driver') loadCab(); seatLabel(); }
+$('bView').onclick = e => { e.currentTarget.blur(); swapSeat(); };
+seatLabel(); if (seat === 'driver') loadCab();
+
 // ---------- Main loop ----------
 let last = 0, acc = 0; const DT = 1 / 60;
 function frame(now) {
   const dt = Math.min(.1, last ? (now - last) / 1000 : DT); last = now;
   if (mode === 'play') { acc += dt; while (acc >= DT && mode === 'play') { step(DT); acc -= DT; } hud(dt); }
   else if (mode === 'title') traffic(Math.min(dt, .033));
-  if (mode !== 'pause') draw(dt); audioTick({ ...G, mode }); requestAnimationFrame(frame);
+  if (mode !== 'pause') render(dt); audioTick({ ...G, mode }); requestAnimationFrame(frame);
 }
 addEventListener('resize', resize); resize(); paintGround(); newGame(); requestAnimationFrame(frame);

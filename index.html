@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>The Garbage Man</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
-<canvas id="view" aria-label="Game view: your truck seen from above"></canvas>
+<canvas id="view3" hidden aria-hidden="true"></canvas>
+<canvas id="view" aria-label="Game view: your truck and the street around it"></canvas>
 
 <div id="hud" hidden>
   <section class="plate" id="shift">
@@ -36,7 +37,8 @@
   </section>
 
   <div id="turboGauge" hidden><span>Turbo</span><div class="bar"><i id="turboBar"></i></div></div>
-  <div id="tools"><button id="bPause" type="button">Pause</button><button id="bMute" type="button">Sound on</button></div>
+  <div id="tools"><button id="bPause" type="button">Pause</button><button id="bMute" type="button">Sound on</button><button id="bView" type="button">Driver's seat</button></div>
+  <div id="spot" hidden><span></span><i></i></div>
 
   <div id="touch">
     <div class="pad left">
@@ -64,7 +66,7 @@
       <li>Spend your pay in the garage between shifts.</li>
       <li>Keep Sal happy and he'll turn on your turbo.</li>
     </ul>
-    <p class="keys"><kbd>↑</kbd> gas <kbd>↓</kbd> brake, reverse <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> horn <kbd>Shift</kbd> turbo</p>
+    <p class="keys"><kbd>↑</kbd> gas <kbd>↓</kbd> brake, reverse <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> horn <kbd>Shift</kbd> turbo <kbd>V</kbd> driver's seat</p>
     <button class="punch" type="submit" id="bStart">Punch in for Monday</button>
     <button class="plain" type="button" id="bNew" hidden>Start over from Monday</button>
     <p id="best"></p>
@@ -111,6 +113,7 @@
     <button class="punch" id="bEgg" type="button">Take her out</button>
   </div>
 </div>
-<script src="game.js?v=3"></script>
+<script src="view3d.js?v=4"></script>
+<script src="game.js?v=4"></script>
 </body>
 </html>
