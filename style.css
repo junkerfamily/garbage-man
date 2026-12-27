@@ -102,3 +102,6 @@ h3{font-size:19px;margin:18px 0 4px}#gNote{margin:0 0 16px;font-size:16px;line-h
 #spot i{position:absolute;left:0;bottom:0;height:5px;width:0;background:#8fe06a}
 @media (max-width:760px){#tools{width:128px}}
 @media (max-height:500px){#tools{width:270px}}
+#clock.stopped{color:#8fdcff}
+#brewBar{position:absolute;left:12px;right:12px;top:52px;height:4px;background:none}#brew{background:#8fdcff}
+@media (max-width:760px){#brewBar{top:41px}}

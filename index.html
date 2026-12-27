@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>The Garbage Man</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <canvas id="view3" hidden aria-hidden="true"></canvas>
@@ -13,7 +13,7 @@
 
 <div id="hud" hidden>
   <section class="plate" id="shift">
-    <div id="clock">5:00</div>
+    <div id="clock">5:00</div><div class="bar" id="brewBar"><i id="brew"></i></div>
     <div class="row"><span>Cans</span><b id="cans">0 / 22</b></div>
     <div class="row"><span>Hopper</span><b id="hopper">0 / 12</b></div>
     <div class="bar"><i id="hopperBar"></i></div>
@@ -63,6 +63,7 @@
     <ul class="how">
       <li>Pull up beside a can and <b>stop</b>. The crew does the rest.</li>
       <li>When the hopper fills up, dump it back at the yard.</li>
+      <li>Run over a hot coffee and the clock stops for ten seconds.</li>
       <li>Spend your pay in the garage between shifts.</li>
       <li>Keep Sal happy and he'll turn on your turbo.</li>
     </ul>
@@ -113,7 +114,7 @@
     <button class="punch" id="bEgg" type="button">Take her out</button>
   </div>
 </div>
-<script src="view3d.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="view3d.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body>
 </html>

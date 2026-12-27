@@ -7,6 +7,7 @@ const T = {
   shift: 300, capacity: 12, loadTime: 0.65, dumpTime: 1.8, reach: 74, stopSpeed: 26,
   maxSpeed: 205, turboSpeed: 340, reverse: 95, accel: 135, turboAccel: 330, brake: 300, drag: 0.35,
   steerMax: 0.62, wheelbase: 52, turboUnlock: 70, kidFirst: 28,
+  coffeeStop: 10, coffees: 3, coffeeFirst: 15, coffeeGap: 25, // run over a coffee and the clock stops
 };
 
 // ---------- The week ----------
@@ -304,7 +305,7 @@ function newGame() {
     cans: spotsFor(day).map(i => canSpots[i]).map((c, i) => ({ ...c, state: 0, p: 0, a: 0, raccoon: i === 10, dx: 0, dy: 0 })),
     people: [], bubbles: [], bits: [], trees: [], robeAt: [4, 12, 18], kidAt: T.kidFirst, lady: null,
     cars: [[1, 0], [2, 0], [0, 2], [1, 2], [1, 1]].slice(0, day.cars).map(([i, j], k) => ({ b: blk(i, j), s: k * 517 + 200, x: 0, y: 0, a: null, v: 0, c: CARS[(k * 3 + 1) % 7], stuck: 0 })),
-    said: {}, navT: 0, route: null, plan: null,
+    said: {}, navT: 0, route: null, plan: null, brew: 0, coffee: null, poured: 0, coffeeAt: T.coffeeFirst,
   };
   G.lady = { type: 'lady', spot: 0, dir: 1, state: 'wait', x: 0, y: 0, wait: 0, stop: 0, phase: 0 }; placeLady();
   G.people.push(G.lady); radioQ.length = 0; radioT = 0; $('radio').classList.remove('on');
@@ -344,7 +345,7 @@ function crash(v, what, car, x, y) {
 
 // ---------- Simulation ----------
 function step(dt) {
-  const g = G; g.t += dt; g.left = Math.max(0, g.shift - g.t);
+  const g = G; g.t += dt; if (g.brew > 0) { const s = Math.min(dt, g.brew); g.brew -= s; g.shift += s; } g.left = Math.max(0, g.shift - g.t);
   for (const k of ['hitCool', 'pedCool', 'hornCool', 'lawnCool', 'flash']) g[k] = Math.max(0, g[k] - dt);
 
   // --- truck ---
@@ -430,7 +431,7 @@ function step(dt) {
     if (g.dumping > T.dumpTime * (.4 + .6 * g.load / G.cap)) { bubble(g.x, g.y - 40, g.load + ' cans dumped'); g.dumped += g.load; g.load = 0; g.dumping = 0; g.tank = 1; S.good(); mood(8); if (g.dumped < g.cans.length) { if (!rigFound && !g.said.rig) once('rig', "See that old rig by the south fence? Nobody's got the heart to scrap her. Give her a honk if you're feeling sentimental."); else say(pick(['Good load. Back out there.', "She's empty. Go get the rest."])); } }
   } else g.dumping = 0;
 
-  weather(dt); people(dt, speed); traffic(dt);
+  weather(dt); people(dt, speed); traffic(dt); coffee();
   g.navT -= dt; if (g.navT <= 0) { g.navT = .12; g.route = guide(); }
 
   for (const b of g.bubbles) b.t -= dt; g.bubbles = g.bubbles.filter(b => b.t > 0);
@@ -452,6 +453,16 @@ function weather(dt) {
       for (const c of g.cans) if (!c.state && !c.p && c !== g.near) { c.dx = lerp(c.dx, g.gustDir * (55 + (c.x * 7 % 40)), dt * 3); c.a += c.dx * dt * .1; }
     } else if (g.t > g.gustAt) { g.gust = 2.1; g.gustAt = g.t + 13 + Math.random() * 6; g.gustDir = Math.random() < .5 ? 1 : -1; S.gust(); once('wind', 'There go the cans! Keep an eye on the map.'); }
   }
+}
+function coffee() { // one hot cup at a time, in a driving lane somewhere nearby
+  const g = G, c = g.coffee;
+  if (!c) {
+    if (g.poured >= T.coffees || g.t < g.coffeeAt) return;
+    const spots = []; for (let n = 0; n < 3; n++) for (let k = 0; k < 4; k++) for (const o of [150, 230, 420, 500]) for (const s of [-26, 26]) { spots.push({ x: SX[n] + o, y: SY[k] + s, name: HN[k] }); if (o < 500) spots.push({ x: SX[k] + s, y: SY[n] + o, name: VN[k] }); }
+    const ok = spots.filter(p => { const d = dist(p.x, p.y, g.x, g.y); return d > 320 && d < 1000 && !g.trees.some(t => dist(t.x, t.y, p.x, p.y) < 200) && !CROSS.some(q => dist(q.x, q.y, p.x, p.y) < 70); });
+    if (ok.length) { g.coffee = pick(ok); g.poured++; once('coffee', `Somebody left a hot coffee on ${g.coffee.name}. Run it over and I'll stop the clock for ten seconds.`); }
+  } else if (g.trees.some(t => dist(t.x, t.y, c.x, c.y) < 130)) { g.coffee = null; g.poured--; } // a tree landed on it; pour another
+  else if (truckGap(c.x, c.y) < 32) { g.coffee = null; g.brew += T.coffeeStop; g.coffeeAt = g.t + T.coffeeGap; S.good(); burst(3200, .5, .15, 'highpass'); bubble(g.x, g.y - 44, 'Coffee break! Clock stopped', { t: 2.6 }); for (let k = 0; k < 12; k++) g.bits.push({ x: c.x, y: c.y, vx: Math.random() * 200 - 100, vy: Math.random() * 200 - 100, t: .6, c: pick(['#5a3a22', '#f3f0e6', '#7a5232']) }); }
 }
 function dropTree() {
   // Drop it on the street the driver is most likely to want next, but never on top of them.
@@ -742,6 +753,11 @@ function drawCan(c, g) {
   cx.restore();
   if (c.p > 0) { cx.strokeStyle = '#8fe06a'; cx.lineWidth = 5; cx.beginPath(); cx.arc(c.x, c.y, 21, -1.57, -1.57 + 6.283 * c.p); cx.stroke(); }
 }
+function drawCoffee(c, g) {
+  const r = 24 + Math.sin(g.t * 5) * 2; cx.save(); cx.translate(c.x, c.y); cx.fillStyle = '#ffc62e55'; cx.beginPath(); cx.arc(0, 0, r, 0, 7); cx.fill(); cx.strokeStyle = '#ffc62e'; cx.lineWidth = 3; cx.stroke();
+  cx.fillStyle = '#0004'; cx.beginPath(); cx.arc(5, 6, 14, 0, 7); cx.fill(); cx.fillStyle = '#f3f0e6'; cx.beginPath(); cx.arc(0, 0, 14, 0, 7); cx.fill(); cx.fillStyle = '#5a3a22'; cx.beginPath(); cx.arc(0, 0, 11, 0, 7); cx.fill(); cx.fillStyle = '#8a5d3a'; cx.beginPath(); cx.arc(-3, -3, 4, 0, 7); cx.fill();
+  cx.strokeStyle = '#ffffffb0'; cx.lineWidth = 2.5; cx.lineCap = 'round'; cx.beginPath(); for (const o of [-6, 0, 6]) { const w = Math.sin(g.t * 4 + o) * 3; cx.moveTo(o, -14); cx.quadraticCurveTo(o + w, -21, o - w, -28); } cx.stroke(); cx.restore();
+}
 function drawFallen(t) {
   cx.save(); cx.translate(t.x, t.y); if (t.v) cx.rotate(-Math.PI / 2); const L = 190 * (t.fall * t.fall); cx.translate(0, 95);
   cx.fillStyle = '#6d5a3c'; cx.beginPath(); cx.arc(0, 0, 15, 0, 7); cx.fill();
@@ -769,6 +785,7 @@ function draw(dt) {
   for (const p of parked) if (vis(p.x, p.y, 40)) drawCar(p.x, p.y, p.a, p.c, 0, p.dent);
   for (const c of g.cars) if (c.a !== null && vis(c.x, c.y, 40)) drawCar(c.x, c.y, c.a, c.c, 1);
   for (const c of g.cans) if (!c.state && vis(c.x, c.y, 40)) drawCan(c, g);
+  if (g.coffee && vis(g.coffee.x, g.coffee.y, 40)) drawCoffee(g.coffee, g);
   if (vis(RIG.x, RIG.y, 80)) { // she sits by the south fence until somebody asks nicely; then the two trucks trade places
     if (g.rigGlow > 0) { cx.fillStyle = `rgba(255,225,130,${.2 + g.rigGlow * .12})`; cx.beginPath(); cx.moveTo(RIG.x - 44, RIG.y - 8); cx.lineTo(RIG.x - 230, RIG.y - 60); cx.lineTo(RIG.x - 230, RIG.y + 60); cx.lineTo(RIG.x - 44, RIG.y + 8); cx.fill(); }
     drawTruck({ x: RIG.x, y: RIG.y, a: Math.PI, t: .3, steer: 0, load: 0, f: 0 }, rigSkin(), rigSkin() === 'gold' ? nameOn('gold') : '');
@@ -827,11 +844,12 @@ function drawMap() {
   for (const b of blocks) if (b.hasAlley) mp.fillRect(b.x0, b.yc - 18, b.x1 - b.x0 - (b.kind === 'shops' ? 40 : 0), 36); mp.fillStyle = '#ffc62e'; mp.fillRect(YARD.x - 40, YARD.y - 10, 250, 150); mp.fillStyle = '#5b8f77'; mp.fillRect(YARD.x + 210, 1045, 260, 60); mp.fillRect(170, 1045, 170, 60);
   mp.fillStyle = '#fff'; for (const c of g.cans) if (!c.state) { mp.beginPath(); mp.arc(c.x, c.y, 38, 0, 7); mp.fill(); }
   for (const { x, y } of g.trees) { mp.strokeStyle = '#ff6a55'; mp.lineWidth = 32; mp.beginPath(); mp.moveTo(x - 60, y - 60); mp.lineTo(x + 60, y + 60); mp.moveTo(x + 60, y - 60); mp.lineTo(x - 60, y + 60); mp.stroke(); }
+  if (g.coffee) { mp.fillStyle = '#8a5230'; mp.strokeStyle = '#ffd9a0'; mp.lineWidth = 24; mp.beginPath(); mp.arc(g.coffee.x, g.coffee.y, 50, 0, 7); mp.fill(); mp.stroke(); }
   mp.save(); mp.translate(g.x, g.y); mp.rotate(g.a); mp.fillStyle = '#ff9a2e'; mp.strokeStyle = '#000'; mp.lineWidth = 18; mp.beginPath(); mp.moveTo(100, 0); mp.lineTo(-70, -68); mp.lineTo(-70, 68); mp.closePath(); mp.stroke(); mp.fill(); mp.restore();
 }
 const txt = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function hud(dt) {
-  const g = G, s = Math.ceil(g.left); txt('clock', Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')); $('clock').classList.toggle('low', s <= 30);
+  const g = G, s = Math.ceil(g.left); txt('clock', Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')); $('clock').classList.toggle('low', s <= 30); $('clock').classList.toggle('stopped', g.brew > 0); $('brew').style.width = clamp(g.brew / T.coffeeStop, 0, 1) * 100 + '%';
   txt('cans', `${g.picked} / ${g.cans.length}`); txt('hopper', `${g.load} / ${G.cap}`); txt('damage', '$' + g.damage); $('hopperBar').style.width = g.load / G.cap * 100 + '%'; $('hopperBar').classList.toggle('full', g.load >= G.cap);
   $('bossBar').style.width = g.boss + '%'; txt('mood', g.boss >= T.turboUnlock ? 'Thrilled' : g.boss >= 55 ? 'Happy' : g.boss >= 35 ? 'OK' : g.boss >= 15 ? 'Grumpy' : 'Furious'); $('mouth').setAttribute('d', `M13 30 Q20 ${23.5 + g.boss * .13} 27 30`);
   $('turboGauge').hidden = !g.turbo; $('tTurbo').hidden = !g.turbo; $('turboBar').style.width = g.tank * 100 + '%'; $('tTurbo').style.opacity = .4 + g.tank * .6;
